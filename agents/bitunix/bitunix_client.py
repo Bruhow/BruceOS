@@ -83,7 +83,14 @@ def extract_records(response: dict[str, Any]) -> list[dict[str, Any]]:
         return [item for item in data if isinstance(item, dict)]
 
     if isinstance(data, dict):
-        for key in ("items", "list", "records", "data", "result"):
+        for key in (
+            "tradeList",
+            "items",
+            "list",
+            "records",
+            "data",
+            "result",
+        ):
             value = data.get(key)
             if isinstance(value, list):
                 return [item for item in value if isinstance(item, dict)]
