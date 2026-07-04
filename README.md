@@ -13,3 +13,25 @@ Status:
 Foundation complete.
 
 Last verified: ChatGPT GitHub integration is operational.
+
+## Running BruceOS
+
+Load the shell commands:
+
+```bash
+source ~/BruceOS/scripts/commands.sh
+```
+
+Update BruceOS:
+
+```bash
+bos
+```
+
+Run the Bitunix agent:
+
+```bash
+borun
+```
+
+The Bitunix agent stores trade history in `runtime/data/bitunix.db`.

@@ -3,6 +3,7 @@ from typing import Any
 
 from bitunix_client import BitunixClient, extract_records
 from config import load_config
+from database import insert_new_trades, timestamp_to_datetimes
 
 
 def log(message: str) -> None:
@@ -73,11 +74,23 @@ def summarize_trade_history(response: dict[str, Any]) -> None:
         fee = first_present(record, ("fee", "tradeFee"))
         pnl = first_present(record, ("realizedPNL", "realizedPnl", "profit", "pnl"))
         created_time = first_present(record, ("ctime", "createTime", "time", "timestamp"))
+        _, utc_time, local_time = timestamp_to_datetimes(created_time)
 
         log(
             f"{index}. symbol={symbol} side={side} qty={qty} "
-            f"price={price} fee={fee} pnl={pnl} time={created_time}"
+            f"price={price} fee={fee} pnl={pnl} "
+            f"time_utc={utc_time} time_local={local_time}"
         )
+
+
+def persist_trade_history(response: dict[str, Any]) -> None:
+    records = extract_records(response)
+    summary = insert_new_trades(records)
+    log("Trade storage summary:")
+    log(f"Trades returned by API: {summary['api_returned']}")
+    log(f"New trades inserted: {summary['inserted']}")
+    log(f"Duplicates skipped: {summary['duplicates']}")
+    log(f"Total trades in database: {summary['total']}")
 
 
 def main() -> None:
@@ -108,6 +121,7 @@ def main() -> None:
         log("Requesting recent Bitunix trade history...")
         trade_response = client.get_history_trades(limit=10)
         summarize_trade_history(trade_response)
+        persist_trade_history(trade_response)
     except Exception as exc:
         log(f"WARNING: Bitunix trade history request failed: {exc}")
 
