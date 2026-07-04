@@ -9,6 +9,7 @@ if str(BRUCEOS_ROOT) not in sys.path:
 from bitunix_client import BitunixClient, extract_records
 from config import load_config
 from database import DailySummary, daily_summary, insert_new_trades
+from core.formatting import format_money
 from core.logging import log
 from core.time_utils import milliseconds_to_local, milliseconds_to_utc
 
@@ -34,13 +35,13 @@ def summarize_account(response: dict[str, Any]) -> None:
     isolated_pnl = account.get("isolationUnrealizedPNL", "unknown")
 
     log(f"Margin coin: {margin_coin}")
-    log(f"Available: {available}")
-    log(f"Frozen: {frozen}")
-    log(f"Position margin: {margin}")
-    log(f"Transferable: {transfer}")
+    log(f"Available: {format_money(available)}")
+    log(f"Frozen: {format_money(frozen)}")
+    log(f"Position margin: {format_money(margin)}")
+    log(f"Transferable: {format_money(transfer)}")
     log(f"Position mode: {position_mode}")
-    log(f"Cross unrealized P&L: {cross_pnl}")
-    log(f"Isolated unrealized P&L: {isolated_pnl}")
+    log(f"Cross unrealized P&L: {format_money(cross_pnl)}")
+    log(f"Isolated unrealized P&L: {format_money(isolated_pnl)}")
 
 
 def first_present(record: dict[str, Any], keys: tuple[str, ...], default: str = "-") -> Any:
@@ -81,7 +82,7 @@ def summarize_trade_history(response: dict[str, Any]) -> None:
 
         log(
             f"{index}. symbol={symbol} side={side} qty={qty} "
-            f"price={price} fee={fee} pnl={pnl} "
+            f"price={price} fee={format_money(fee)} pnl={format_money(pnl)} "
             f"time_utc={utc_time} time_local={local_time}"
         )
 
@@ -96,17 +97,13 @@ def persist_trade_history(response: dict[str, Any]) -> None:
     log(f"Total trades in database: {summary['total']}")
 
 
-def format_decimal(value: Any) -> str:
-    return format(value.normalize(), "f")
-
-
 def summarize_today(summary: DailySummary) -> None:
     log("Daily Bitunix summary:")
     log(f"Report date: {summary.report_date.isoformat()} {summary.timezone_name}")
     log(f"Trade count: {summary.trade_count}")
-    log(f"Realized P&L total: {format_decimal(summary.realized_pnl_total)}")
-    log(f"Fees total: {format_decimal(summary.fees_total)}")
-    log(f"Net after fees: {format_decimal(summary.net_after_fees)}")
+    log(f"Realized P&L total: {format_money(summary.realized_pnl_total)}")
+    log(f"Fees total: {format_money(summary.fees_total)}")
+    log(f"Net after fees: {format_money(summary.net_after_fees)}")
 
 
 def main() -> None:
