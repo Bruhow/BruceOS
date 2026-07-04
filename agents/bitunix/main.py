@@ -1,14 +1,16 @@
-from datetime import datetime
+import sys
+from pathlib import Path
 from typing import Any
+
+BRUCEOS_ROOT = Path(__file__).resolve().parents[2]
+if str(BRUCEOS_ROOT) not in sys.path:
+    sys.path.insert(0, str(BRUCEOS_ROOT))
 
 from bitunix_client import BitunixClient, extract_records
 from config import load_config
-from database import insert_new_trades, timestamp_to_datetimes
-
-
-def log(message: str) -> None:
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"[{timestamp}] {message}")
+from database import insert_new_trades
+from core.logging import log
+from core.time_utils import milliseconds_to_local, milliseconds_to_utc
 
 
 def summarize_account(response: dict[str, Any]) -> None:
@@ -74,7 +76,8 @@ def summarize_trade_history(response: dict[str, Any]) -> None:
         fee = first_present(record, ("fee", "tradeFee"))
         pnl = first_present(record, ("realizedPNL", "realizedPnl", "profit", "pnl"))
         created_time = first_present(record, ("ctime", "createTime", "time", "timestamp"))
-        _, utc_time, local_time = timestamp_to_datetimes(created_time)
+        utc_time = milliseconds_to_utc(created_time)
+        local_time = milliseconds_to_local(created_time)
 
         log(
             f"{index}. symbol={symbol} side={side} qty={qty} "
