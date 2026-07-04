@@ -52,26 +52,40 @@ class BitunixClient:
             "Content-Type": "application/json",
         }
 
-    def get_single_account(self) -> dict[str, Any]:
-        params = {"marginCoin": self.config.margin_coin}
-        url = f"{self.config.base_url}/api/v1/futures/account"
+    def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        url = f"{self.config.base_url}{path}"
         response = self.session.get(
             url,
-            params=params,
-            headers=self._signed_headers(params=params),
+            params=params or {},
+            headers=self._signed_headers(params=params or {}),
             timeout=20,
         )
         response.raise_for_status()
         return response.json()
 
-    def get_history_trades(self, limit: int = 10) -> dict[str, Any]:
-        params = {"limit": limit}
-        url = f"{self.config.base_url}/api/v1/futures/trade/get_history_trades"
-        response = self.session.get(
-            url,
-            params=params,
-            headers=self._signed_headers(params=params),
-            timeout=20,
+    def get_single_account(self) -> dict[str, Any]:
+        return self._get(
+            "/api/v1/futures/account",
+            {"marginCoin": self.config.margin_coin},
         )
-        response.raise_for_status()
-        return response.json()
+
+    def get_history_trades(self, limit: int = 10) -> dict[str, Any]:
+        return self._get(
+            "/api/v1/futures/trade/get_history_trades",
+            {"limit": limit},
+        )
+
+
+def extract_records(response: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract list-like API data from common Bitunix response shapes."""
+    data = response.get("data")
+    if isinstance(data, list):
+        return [item for item in data if isinstance(item, dict)]
+
+    if isinstance(data, dict):
+        for key in ("items", "list", "records", "data", "result"):
+            value = data.get(key)
+            if isinstance(value, list):
+                return [item for item in value if isinstance(item, dict)]
+
+    return []
