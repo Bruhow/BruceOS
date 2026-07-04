@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -46,6 +46,20 @@ def timestamp_to_datetimes(value: Any, local_timezone: str = DEFAULT_LOCAL_TIMEZ
     )
 
 
+def today_local(tz_name: str = DEFAULT_LOCAL_TIMEZONE) -> date:
+    return datetime.now(_timezone(tz_name)).date()
+
+
+def local_day_bounds_ms(day: date, tz_name: str = DEFAULT_LOCAL_TIMEZONE) -> tuple[int, int]:
+    local_zone = _timezone(tz_name)
+    start_local = datetime.combine(day, time.min, tzinfo=local_zone)
+    end_local = datetime.combine(day, time.max, tzinfo=local_zone)
+    return (
+        int(start_local.astimezone(timezone.utc).timestamp() * 1000),
+        int(end_local.astimezone(timezone.utc).timestamp() * 1000),
+    )
+
+
 def _milliseconds_to_int(value: object) -> int | None:
     try:
         return int(float(str(value)))
@@ -54,10 +68,14 @@ def _milliseconds_to_int(value: object) -> int | None:
 
 
 def _to_local_datetime(utc_dt: datetime, tz_name: str) -> datetime:
+    return utc_dt.astimezone(_timezone(tz_name))
+
+
+def _timezone(tz_name: str) -> ZoneInfo:
     try:
-        return utc_dt.astimezone(ZoneInfo(tz_name))
+        return ZoneInfo(tz_name)
     except ZoneInfoNotFoundError:
-        return utc_dt.astimezone()
+        return ZoneInfo(DEFAULT_LOCAL_TIMEZONE)
 
 
 def _format_local(dt: datetime, tz_name: str) -> str:

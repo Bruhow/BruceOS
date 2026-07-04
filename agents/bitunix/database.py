@@ -1,11 +1,14 @@
 import hashlib
 import json
 import sqlite3
+from dataclasses import dataclass
+from datetime import date
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from core.time_utils import timestamp_to_datetimes
+from core.time_utils import DEFAULT_LOCAL_TIMEZONE, local_day_bounds_ms, timestamp_to_datetimes, today_local
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +26,19 @@ TRADE_ID_KEYS = (
 TIMESTAMP_KEYS = ("ctime", "createTime", "time", "timestamp")
 
 
+@dataclass(frozen=True)
+class DailySummary:
+    report_date: date
+    timezone_name: str
+    trade_count: int
+    realized_pnl_total: Decimal
+    fees_total: Decimal
+
+    @property
+    def net_after_fees(self) -> Decimal:
+        return self.realized_pnl_total - self.fees_total
+
+
 def first_present(record: dict[str, Any], keys: tuple[str, ...], default: Any = None) -> Any:
     for key in keys:
         value = record.get(key)
@@ -35,6 +51,15 @@ def normalize_value(value: Any) -> str:
     if value is None:
         return ""
     return str(value).strip()
+
+
+def decimal_value(value: Any) -> Decimal:
+    if value in (None, ""):
+        return Decimal("0")
+    try:
+        return Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return Decimal("0")
 
 
 def trade_identifier(record: dict[str, Any]) -> str:
@@ -140,3 +165,31 @@ def insert_new_trades(records: list[dict[str, Any]], db_path: Path = DB_PATH) ->
         "duplicates": duplicates,
         "total": total,
     }
+
+
+def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> DailySummary:
+    summary_date = report_date or today_local()
+    start_ms, end_ms = local_day_bounds_ms(summary_date)
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            """
+            SELECT pnl, fee
+            FROM trades
+            WHERE timestamp_ms BETWEEN ? AND ?
+            """,
+            (start_ms, end_ms),
+        ).fetchall()
+    finally:
+        connection.close()
+
+    realized_pnl_total = sum((decimal_value(row["pnl"]) for row in rows), Decimal("0"))
+    fees_total = sum((decimal_value(row["fee"]) for row in rows), Decimal("0"))
+    return DailySummary(
+        report_date=summary_date,
+        timezone_name=DEFAULT_LOCAL_TIMEZONE,
+        trade_count=len(rows),
+        realized_pnl_total=realized_pnl_total,
+        fees_total=fees_total,
+    )

@@ -8,7 +8,7 @@ if str(BRUCEOS_ROOT) not in sys.path:
 
 from bitunix_client import BitunixClient, extract_records
 from config import load_config
-from database import insert_new_trades
+from database import DailySummary, daily_summary, insert_new_trades
 from core.logging import log
 from core.time_utils import milliseconds_to_local, milliseconds_to_utc
 
@@ -96,6 +96,19 @@ def persist_trade_history(response: dict[str, Any]) -> None:
     log(f"Total trades in database: {summary['total']}")
 
 
+def format_decimal(value: Any) -> str:
+    return format(value.normalize(), "f")
+
+
+def summarize_today(summary: DailySummary) -> None:
+    log("Daily Bitunix summary:")
+    log(f"Report date: {summary.report_date.isoformat()} {summary.timezone_name}")
+    log(f"Trade count: {summary.trade_count}")
+    log(f"Realized P&L total: {format_decimal(summary.realized_pnl_total)}")
+    log(f"Fees total: {format_decimal(summary.fees_total)}")
+    log(f"Net after fees: {format_decimal(summary.net_after_fees)}")
+
+
 def main() -> None:
     log("BruceOS - Bitunix Agent starting")
 
@@ -125,6 +138,7 @@ def main() -> None:
         trade_response = client.get_history_trades(limit=10)
         summarize_trade_history(trade_response)
         persist_trade_history(trade_response)
+        summarize_today(daily_summary())
     except Exception as exc:
         log(f"WARNING: Bitunix trade history request failed: {exc}")
 
