@@ -304,6 +304,50 @@ def insert_settled_position_ledger(records: list[dict[str, Any]], db_path: Path 
     }
 
 
+def ledger_records_for_day(report_date: date, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    start_ms, end_ms = local_day_bounds_ms(report_date)
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            """
+            SELECT
+                transaction_id, source, source_id, category, symbol, amount,
+                timestamp_ms, utc_time, local_time, raw_json
+            FROM ledger_transactions
+            WHERE timestamp_ms BETWEEN ? AND ?
+            ORDER BY timestamp_ms ASC, category ASC
+            """,
+            (start_ms, end_ms),
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return [dict(row) for row in rows]
+
+
+def recent_trade_fills_for_day(report_date: date, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    start_ms, end_ms = local_day_bounds_ms(report_date)
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            """
+            SELECT
+                trade_id, symbol, side, qty, price, fee, pnl,
+                timestamp_ms, utc_time, local_time, raw_json
+            FROM trades
+            WHERE timestamp_ms BETWEEN ? AND ?
+            ORDER BY timestamp_ms ASC
+            """,
+            (start_ms, end_ms),
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return [dict(row) for row in rows]
+
+
 def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> DailySummary:
     summary_date = report_date or today_local()
     start_ms, end_ms = local_day_bounds_ms(summary_date)

@@ -1,4 +1,9 @@
+import json
+import os
 import sys
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +13,15 @@ if str(BRUCEOS_ROOT) not in sys.path:
 
 from bitunix_client import BitunixClient, extract_records
 from config import load_config
-from database import DailySummary, daily_summary, insert_new_trades, insert_settled_position_ledger
+from database import (
+    DailySummary,
+    daily_summary,
+    decimal_value,
+    insert_new_trades,
+    insert_settled_position_ledger,
+    ledger_records_for_day,
+    recent_trade_fills_for_day,
+)
 from core.formatting import format_money
 from core.logging import log
 from core.time_utils import milliseconds_to_local, milliseconds_to_utc, today_local
@@ -50,6 +63,17 @@ def first_present(record: dict[str, Any], keys: tuple[str, ...], default: str = 
         if value not in (None, ""):
             return value
     return default
+
+
+def report_date_from_env() -> date:
+    value = os.getenv("BITUNIX_REPORT_DATE", "").strip()
+    if not value:
+        return today_local()
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        log(f"WARNING: Invalid BITUNIX_REPORT_DATE={value!r}; using today's Central date.")
+        return today_local()
 
 
 def summarize_trade_history(response: dict[str, Any]) -> None:
@@ -126,6 +150,106 @@ def summarize_today(summary: DailySummary) -> None:
         log(f"Reconciliation note: {limitation}")
 
 
+def compact_raw_fields(raw_json: str, keys: tuple[str, ...]) -> str:
+    try:
+        record = json.loads(raw_json)
+    except json.JSONDecodeError:
+        return "raw_json=unparseable"
+
+    parts: list[str] = []
+    for key in keys:
+        value = record.get(key)
+        if value not in (None, ""):
+            parts.append(f"{key}={value}")
+    return " ".join(parts) if parts else "no key raw fields"
+
+
+def summarize_reconciliation_diagnostics(summary: DailySummary) -> None:
+    ledger_records = ledger_records_for_day(summary.report_date)
+    excluded_fills = recent_trade_fills_for_day(summary.report_date)
+    category_totals: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    symbol_totals: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+
+    for record in ledger_records:
+        amount = decimal_value(record["amount"])
+        category_totals[record["category"]] += amount
+        symbol_totals[record["symbol"] or "unknown"] += amount
+
+    log("Reconciliation diagnostic:")
+    log(f"Diagnostic date: {summary.report_date.isoformat()} {summary.timezone_name}")
+    log("Included ledger records used by reconciled daily report:")
+    if not ledger_records:
+        log("  none")
+    for index, record in enumerate(ledger_records, start=1):
+        raw_fields = compact_raw_fields(
+            record["raw_json"],
+            (
+                "positionId",
+                "symbol",
+                "side",
+                "maxQty",
+                "entryPrice",
+                "closePrice",
+                "fee",
+                "funding",
+                "realizedPNL",
+                "ctime",
+                "mtime",
+            ),
+        )
+        log(
+            f"  {index}. local={record['local_time']} utc={record['utc_time']} "
+            f"category={record['category']} symbol={record['symbol'] or '-'} "
+            f"amount={format_money(amount)} source_id={record['source_id']} "
+            f"transaction_id={record['transaction_id']} raw={raw_fields}"
+        )
+
+    log("Ledger totals by category:")
+    if not category_totals:
+        log("  none")
+    for category in sorted(category_totals):
+        log(f"  {category}: {format_money(category_totals[category])}")
+
+    log("Ledger totals by symbol:")
+    if not symbol_totals:
+        log("  none")
+    for symbol in sorted(symbol_totals):
+        log(f"  {symbol}: {format_money(symbol_totals[symbol])}")
+
+    log("Excluded recent trade fills (diagnostic only; not authoritative daily P&L):")
+    if not excluded_fills:
+        log("  none")
+    for index, fill in enumerate(excluded_fills, start=1):
+        raw_fields = compact_raw_fields(
+            fill["raw_json"],
+            (
+                "tradeId",
+                "id",
+                "orderId",
+                "symbol",
+                "side",
+                "qty",
+                "price",
+                "fee",
+                "realizedPNL",
+                "pnl",
+                "ctime",
+                "createTime",
+                "timestamp",
+            ),
+        )
+        log(
+            f"  {index}. local={fill['local_time']} utc={fill['utc_time']} "
+            f"symbol={fill['symbol'] or '-'} side={fill['side'] or '-'} "
+            f"qty={fill['qty'] or '-'} price={fill['price'] or '-'} "
+            f"fee={format_money(fill['fee'])} pnl={format_money(fill['pnl'])} "
+            f"trade_id={fill['trade_id']} raw={raw_fields}"
+        )
+
+    log("Unavailable ledger categories:")
+    log("  starting_balance, ending_balance, deposits, withdrawals, transfers, adjustments, bonuses")
+
+
 def main() -> None:
     log("BruceOS - Bitunix Agent starting")
 
@@ -159,11 +283,13 @@ def main() -> None:
         log(f"WARNING: Bitunix trade history request failed: {exc}")
 
     try:
-        report_date = today_local()
+        report_date = report_date_from_env()
         log("Requesting Bitunix settled history positions for reconciliation...")
         positions_response = client.get_history_positions(limit=100)
         persist_settled_position_ledger(positions_response)
-        summarize_today(daily_summary(report_date))
+        summary = daily_summary(report_date)
+        summarize_today(summary)
+        summarize_reconciliation_diagnostics(summary)
     except Exception as exc:
         log(f"WARNING: Bitunix settled position reconciliation failed: {exc}")
 
