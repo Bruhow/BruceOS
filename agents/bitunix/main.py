@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from bitunix_client import BitunixClient
+from bitunix_client import BitunixClient, extract_records
 from config import load_config
 
 
@@ -13,7 +13,7 @@ def log(message: str) -> None:
 def summarize_account(response: dict[str, Any]) -> None:
     code = response.get("code")
     msg = response.get("msg", "")
-    log(f"Bitunix response code: {code} {msg}".strip())
+    log(f"Bitunix account response: {code} {msg}".strip())
 
     data = response.get("data")
     if not data:
@@ -40,6 +40,46 @@ def summarize_account(response: dict[str, Any]) -> None:
     log(f"Isolated unrealized P&L: {isolated_pnl}")
 
 
+def first_present(record: dict[str, Any], keys: tuple[str, ...], default: str = "-") -> Any:
+    for key in keys:
+        value = record.get(key)
+        if value not in (None, ""):
+            return value
+    return default
+
+
+def summarize_trade_history(response: dict[str, Any]) -> None:
+    code = response.get("code")
+    msg = response.get("msg", "")
+    log(f"Bitunix trade history response: {code} {msg}".strip())
+
+    records = extract_records(response)
+    if not records:
+        log("No recent trade records returned.")
+        log("Raw response keys: " + ", ".join(sorted(response.keys())))
+        data = response.get("data")
+        if isinstance(data, dict):
+            log("Data keys: " + ", ".join(sorted(data.keys())))
+        return
+
+    log(f"Recent trade records returned: {len(records)}")
+    log("Most recent trades:")
+
+    for index, record in enumerate(records[:10], start=1):
+        symbol = first_present(record, ("symbol", "pair"))
+        side = first_present(record, ("side", "tradeSide", "positionSide"))
+        qty = first_present(record, ("qty", "volume", "amount", "baseVolume"))
+        price = first_present(record, ("price", "avgPrice", "dealPrice"))
+        fee = first_present(record, ("fee", "tradeFee"))
+        pnl = first_present(record, ("realizedPNL", "realizedPnl", "profit", "pnl"))
+        created_time = first_present(record, ("ctime", "createTime", "time", "timestamp"))
+
+        log(
+            f"{index}. symbol={symbol} side={side} qty={qty} "
+            f"price={price} fee={fee} pnl={pnl} time={created_time}"
+        )
+
+
 def main() -> None:
     log("BruceOS - Bitunix Agent starting")
 
@@ -54,16 +94,23 @@ def main() -> None:
         return
 
     client = BitunixClient(config)
-    log("Connecting to Bitunix futures account endpoint...")
 
     try:
+        log("Connecting to Bitunix futures account endpoint...")
         account_response = client.get_single_account()
+        log("Connected to Bitunix successfully.")
+        summarize_account(account_response)
     except Exception as exc:
-        log(f"ERROR: Bitunix connection failed: {exc}")
+        log(f"ERROR: Bitunix account connection failed: {exc}")
         return
 
-    log("Connected to Bitunix successfully.")
-    summarize_account(account_response)
+    try:
+        log("Requesting recent Bitunix trade history...")
+        trade_response = client.get_history_trades(limit=10)
+        summarize_trade_history(trade_response)
+    except Exception as exc:
+        log(f"WARNING: Bitunix trade history request failed: {exc}")
+
     log("Status: ready")
 
 
