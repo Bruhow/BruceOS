@@ -3,6 +3,7 @@ import json
 import time
 import uuid
 from typing import Any
+from urllib.parse import urljoin
 
 import requests
 
@@ -52,16 +53,45 @@ class BitunixClient:
             "Content-Type": "application/json",
         }
 
-    def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        url = f"{self.config.base_url}{path}"
+    def _url(self, path: str, base_url: str | None = None) -> str:
+        return urljoin((base_url or self.config.base_url).rstrip("/") + "/", path.lstrip("/"))
+
+    def _get(self, path: str, params: dict[str, Any] | None = None, base_url: str | None = None) -> dict[str, Any]:
         response = self.session.get(
-            url,
+            self._url(path, base_url),
             params=params or {},
             headers=self._signed_headers(params=params or {}),
             timeout=20,
         )
         response.raise_for_status()
         return response.json()
+
+    def probe_private_post(
+        self,
+        path: str,
+        body: dict[str, Any],
+        base_url: str | None = None,
+    ) -> dict[str, Any]:
+        response = self.session.post(
+            self._url(path, base_url),
+            json=body,
+            headers=self._signed_headers(body=body),
+            timeout=20,
+        )
+
+        try:
+            payload: Any = response.json()
+        except ValueError:
+            payload = {"raw_text": response.text[:500]}
+
+        return {
+            "method": "POST",
+            "base_url": base_url or self.config.base_url,
+            "path": path,
+            "http_status": response.status_code,
+            "ok": response.ok,
+            "response": payload,
+        }
 
     def get_single_account(self) -> dict[str, Any]:
         return self._get(

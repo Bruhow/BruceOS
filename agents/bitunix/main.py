@@ -2,7 +2,7 @@ import json
 import os
 import sys
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -24,7 +24,23 @@ from database import (
 )
 from core.formatting import format_money
 from core.logging import log
-from core.time_utils import milliseconds_to_local, milliseconds_to_utc, today_local
+from core.time_utils import local_day_bounds_ms, milliseconds_to_local, milliseconds_to_utc, today_local
+
+
+BITUNIX_TAX_BASE_URL = "https://openapi.bitunix.com"
+BITUNIX_TAX_FILING_PATH = "/api/spot/v1/tax/filing/page"
+DEFAULT_TAX_DATA_TYPE_CODES = (
+    "PNL",
+    "FUNDING_COST",
+    "DEPOSIT",
+    "WITHDRAWAL",
+    "TRANSFER",
+    "INTERNAL_TRANSFER",
+    "MAIN_SUB_ACCOUNT_TRANSFER",
+    "TRANSFER_COPY_TRADING",
+    "TRANSFER_BOT",
+    "CONVERT_EXCHANGE",
+)
 
 
 def summarize_account(response: dict[str, Any]) -> None:
@@ -74,6 +90,26 @@ def report_date_from_env() -> date:
     except ValueError:
         log(f"WARNING: Invalid BITUNIX_REPORT_DATE={value!r}; using today's Central date.")
         return today_local()
+
+
+def tax_base_url_from_env() -> str:
+    return os.getenv("BITUNIX_TAX_BASE_URL", "").strip() or BITUNIX_TAX_BASE_URL
+
+
+def tax_data_type_codes_from_env() -> list[str]:
+    value = os.getenv("BITUNIX_TAX_DATA_TYPE_CODES", "").strip()
+    if not value:
+        return list(DEFAULT_TAX_DATA_TYPE_CODES)
+    return [code.strip() for code in value.split(",") if code.strip()]
+
+
+def iso8601_utc_from_ms(milliseconds: int) -> str:
+    return (
+        datetime.fromtimestamp(milliseconds / 1000, tz=timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
 
 
 def summarize_trade_history(response: dict[str, Any]) -> None:
@@ -252,6 +288,77 @@ def summarize_reconciliation_diagnostics(summary: DailySummary) -> None:
     log("  starting_balance, ending_balance, deposits, withdrawals, transfers, adjustments, bonuses")
 
 
+def summarize_tax_record_sample(records: list[dict[str, Any]]) -> None:
+    if not records:
+        log("  sample: no tax filing records returned for this query")
+        return
+
+    first_record = records[0]
+    keys = ", ".join(sorted(first_record.keys()))
+    label = first_present(first_record, ("labelEn", "typeId", "account"))
+    date_value = first_present(first_record, ("date",))
+    outgoing = f"{first_record.get('outgoingAmount', '-')} {first_record.get('outgoingAsset', '-')}"
+    incoming = f"{first_record.get('incomingAmount', '-')} {first_record.get('incomingAsset', '-')}"
+    fee = f"{first_record.get('feeAmount', '-')} {first_record.get('feeAsset', '-')}"
+
+    log(f"  sample record keys: {keys}")
+    log(
+        f"  sample record summary: date={date_value} label={label} "
+        f"outgoing={outgoing or '-'} incoming={incoming or '-'} fee={fee or '-'}"
+    )
+
+
+def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date) -> None:
+    start_ms, end_ms = local_day_bounds_ms(report_date)
+    data_type_codes = tax_data_type_codes_from_env()
+    body = {
+        "startTime": iso8601_utc_from_ms(start_ms),
+        "endTime": iso8601_utc_from_ms(end_ms),
+        "dataTypeCodes": data_type_codes,
+        "page": 1,
+        "pageSize": 10,
+    }
+    base_url = tax_base_url_from_env()
+
+    log("Tax/account activity endpoint probe (diagnostic only):")
+    log(f"  endpoint: POST {base_url}{BITUNIX_TAX_FILING_PATH}")
+    log("  docs: official Bitunix Spot Tax Filing Interface")
+    log(f"  query UTC range: {body['startTime']} to {body['endTime']}")
+    log(f"  data type codes: {', '.join(data_type_codes)}")
+
+    try:
+        probe = client.probe_private_post(BITUNIX_TAX_FILING_PATH, body, base_url=base_url)
+    except Exception as exc:
+        log(f"  probe failed before response: {exc}")
+        return
+
+    response = probe.get("response")
+    log(f"  HTTP status: {probe.get('http_status')}")
+    if not isinstance(response, dict):
+        log(f"  response type: {type(response).__name__}")
+        return
+
+    code = response.get("code", "-")
+    msg = response.get("msg", "")
+    log(f"  Bitunix response: {code} {msg}".strip())
+
+    data = response.get("data")
+    if isinstance(data, dict):
+        total = data.get("total", "-")
+        current = data.get("current", "-")
+        size = data.get("size", "-")
+        pages = data.get("pages", "-")
+        records = data.get("records")
+        record_count = len(records) if isinstance(records, list) else 0
+        log(f"  pagination: page={current} size={size} pages={pages} total={total}")
+        log(f"  records returned on probe page: {record_count}")
+        summarize_tax_record_sample([record for record in records or [] if isinstance(record, dict)])
+        return
+
+    log("  response data did not include a paginated tax filing object")
+    log("  response keys: " + ", ".join(sorted(response.keys())))
+
+
 def main() -> None:
     log("BruceOS - Bitunix Agent starting")
 
@@ -292,6 +399,7 @@ def main() -> None:
         summary = daily_summary(report_date)
         summarize_today(summary)
         summarize_reconciliation_diagnostics(summary)
+        summarize_tax_filing_endpoint_probe(client, report_date)
     except Exception as exc:
         log(f"WARNING: Bitunix settled position reconciliation failed: {exc}")
 
