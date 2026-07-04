@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from core.time_utils import timestamp_to_datetimes
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = REPO_ROOT / "runtime" / "data" / "bitunix.db"
@@ -51,24 +53,6 @@ def trade_identifier(record: dict[str, Any]) -> str:
     ]
     fingerprint = "|".join(normalize_value(value) for value in values)
     return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
-
-
-def timestamp_to_datetimes(value: Any) -> tuple[int | None, str, str]:
-    if value in (None, ""):
-        return None, "-", "-"
-
-    try:
-        timestamp_ms = int(float(str(value)))
-    except (OSError, OverflowError, ValueError):
-        return None, "-", "-"
-
-    utc_dt = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc)
-    local_dt = utc_dt.astimezone()
-    return (
-        timestamp_ms,
-        utc_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
-        local_dt.strftime("%Y-%m-%d %H:%M:%S %Z"),
-    )
 
 
 def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
@@ -119,7 +103,8 @@ def trade_row(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def insert_new_trades(records: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[str, int]:
-    with connect(db_path) as connection:
+    connection = connect(db_path)
+    try:
         initialize_database(connection)
         inserted = 0
         duplicates = 0
@@ -146,6 +131,8 @@ def insert_new_trades(records: list[dict[str, Any]], db_path: Path = DB_PATH) ->
 
         total = connection.execute("SELECT COUNT(*) FROM trades").fetchone()[0]
         connection.commit()
+    finally:
+        connection.close()
 
     return {
         "api_returned": len(records),

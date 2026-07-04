@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 DEFAULT_LOCAL_TIMEZONE = "America/Chicago"
@@ -15,17 +16,49 @@ def milliseconds_to_utc(value: object) -> str:
 
 def milliseconds_to_local(value: object, tz_name: str = DEFAULT_LOCAL_TIMEZONE) -> str:
     """Convert a millisecond Unix timestamp to a readable local time string."""
-    local_zone = ZoneInfo(tz_name)
-    dt = _milliseconds_to_datetime(value, local_zone)
-    if dt is None:
+    utc_dt = _milliseconds_to_datetime(value, timezone.utc)
+    if utc_dt is None:
         return "-"
-    return dt.strftime("%Y-%m-%d %H:%M:%S %Z")
+    local_dt = _to_local_datetime(utc_dt, tz_name)
+    return _format_local(local_dt, tz_name)
 
 
 def _milliseconds_to_datetime(value: object, tz: timezone | ZoneInfo) -> datetime | None:
-    try:
-        milliseconds = int(str(value))
-    except (TypeError, ValueError):
+    milliseconds = _milliseconds_to_int(value)
+    if milliseconds is None:
         return None
 
     return datetime.fromtimestamp(milliseconds / 1000, tz=tz)
+
+
+def timestamp_to_datetimes(value: Any, local_timezone: str = DEFAULT_LOCAL_TIMEZONE) -> tuple[int | None, str, str]:
+    milliseconds = _milliseconds_to_int(value)
+    if milliseconds is None:
+        return None, "-", "-"
+
+    utc_dt = datetime.fromtimestamp(milliseconds / 1000, tz=timezone.utc)
+    local_dt = _to_local_datetime(utc_dt, local_timezone)
+
+    return (
+        milliseconds,
+        utc_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
+        _format_local(local_dt, local_timezone),
+    )
+
+
+def _milliseconds_to_int(value: object) -> int | None:
+    try:
+        return int(float(str(value)))
+    except (OSError, OverflowError, TypeError, ValueError):
+        return None
+
+
+def _to_local_datetime(utc_dt: datetime, tz_name: str) -> datetime:
+    try:
+        return utc_dt.astimezone(ZoneInfo(tz_name))
+    except ZoneInfoNotFoundError:
+        return utc_dt.astimezone()
+
+
+def _format_local(dt: datetime, tz_name: str) -> str:
+    return f"{dt.strftime('%Y-%m-%d %H:%M:%S')} {tz_name} ({dt.strftime('%Z')})"
