@@ -19,8 +19,10 @@ from database import (
     decimal_value,
     insert_new_trades,
     insert_settled_position_ledger,
+    insert_tax_records,
     ledger_records_for_day,
     recent_trade_fills_for_day,
+    tax_records_for_day,
 )
 from core.formatting import format_money
 from core.logging import log
@@ -32,6 +34,7 @@ BITUNIX_TAX_FILING_PATH = "/api/spot/v1/tax/filing/page"
 DEFAULT_TAX_DATA_TYPE_CODES = (
     "PNL",
     "FUNDING_COST",
+    "GURANTEED_SL_FEE",
     "DEPOSIT",
     "WITHDRAWAL",
     "TRANSFER",
@@ -40,6 +43,12 @@ DEFAULT_TAX_DATA_TYPE_CODES = (
     "TRANSFER_COPY_TRADING",
     "TRANSFER_BOT",
     "CONVERT_EXCHANGE",
+    "REFERRAL_COMMISSION",
+    "REFERRAL_CASHBACK",
+    "GIFTS_REWARDS",
+    "OTHER_REWARDS",
+    "TRADING_BONUS",
+    "BONUS_REDEMPTION",
 )
 
 
@@ -103,6 +112,18 @@ def tax_data_type_codes_from_env() -> list[str]:
     return [code.strip() for code in value.split(",") if code.strip()]
 
 
+def tax_page_size_from_env() -> int:
+    value = os.getenv("BITUNIX_TAX_PAGE_SIZE", "").strip()
+    if not value:
+        return 1000
+    try:
+        page_size = int(value)
+    except ValueError:
+        log(f"WARNING: Invalid BITUNIX_TAX_PAGE_SIZE={value!r}; using 1000.")
+        return 1000
+    return max(1, min(page_size, 1000))
+
+
 def iso8601_utc_from_ms(milliseconds: int) -> str:
     return (
         datetime.fromtimestamp(milliseconds / 1000, tz=timezone.utc)
@@ -110,6 +131,62 @@ def iso8601_utc_from_ms(milliseconds: int) -> str:
         .isoformat()
         .replace("+00:00", "Z")
     )
+
+
+def tax_field(record: dict[str, Any], key: str, default: str = "-") -> str:
+    value = record.get(key)
+    if value in (None, "", "-"):
+        return default
+    return str(value)
+
+
+def tax_category(record: dict[str, Any]) -> str:
+    type_id = tax_field(record, "typeId", "").upper()
+    label = tax_field(record, "labelEn", "").upper()
+    text = f"{type_id} {label}"
+    if "PNL" in text:
+        return "realized_pnl"
+    if "FUNDING" in text:
+        return "funding"
+    if "WITHDRAW" in text:
+        return "withdrawal"
+    if "DEPOSIT" in text:
+        return "deposit"
+    if "TRANSFER" in text or "CONVERT" in text:
+        return "transfer"
+    if "FEE" in text:
+        return "fee"
+    if any(token in text for token in ("BONUS", "REWARD", "REBATE", "CASHBACK", "COMMISSION")):
+        return "bonus_rebate"
+    return "unknown"
+
+
+def tax_net_amount(record: dict[str, Any]) -> Decimal:
+    incoming = decimal_value(record.get("incomingAmount"))
+    outgoing = decimal_value(record.get("outgoingAmount"))
+    fee = abs(decimal_value(record.get("feeAmount")))
+    return incoming - outgoing - fee
+
+
+def tax_record_from_db_row(row: dict[str, Any]) -> dict[str, Any]:
+    try:
+        raw = json.loads(row["raw_json"])
+    except (KeyError, TypeError, json.JSONDecodeError):
+        raw = {}
+
+    return {
+        **raw,
+        "date": row.get("record_date_utc"),
+        "typeId": row.get("type_id"),
+        "labelEn": row.get("label"),
+        "account": row.get("account"),
+        "outgoingAsset": row.get("outgoing_asset"),
+        "outgoingAmount": row.get("outgoing_amount"),
+        "incomingAsset": row.get("incoming_asset"),
+        "incomingAmount": row.get("incoming_amount"),
+        "feeAsset": row.get("fee_asset"),
+        "feeAmount": row.get("fee_amount"),
+    }
 
 
 def summarize_trade_history(response: dict[str, Any]) -> None:
@@ -293,19 +370,118 @@ def summarize_tax_record_sample(records: list[dict[str, Any]]) -> None:
         log("  sample: no tax filing records returned for this query")
         return
 
-    first_record = records[0]
-    keys = ", ".join(sorted(first_record.keys()))
-    label = first_present(first_record, ("labelEn", "typeId", "account"))
-    date_value = first_present(first_record, ("date",))
-    outgoing = f"{first_record.get('outgoingAmount', '-')} {first_record.get('outgoingAsset', '-')}"
-    incoming = f"{first_record.get('incomingAmount', '-')} {first_record.get('incomingAsset', '-')}"
-    fee = f"{first_record.get('feeAmount', '-')} {first_record.get('feeAsset', '-')}"
+    all_keys = sorted({key for record in records for key in record.keys()})
+    log("  available fields: " + ", ".join(all_keys))
+    log("  sample records:")
+    for index, record in enumerate(records[:10], start=1):
+        category = tax_category(record)
+        net_amount = tax_net_amount(record)
+        incoming = f"{tax_field(record, 'incomingAmount')} {tax_field(record, 'incomingAsset')}"
+        outgoing = f"{tax_field(record, 'outgoingAmount')} {tax_field(record, 'outgoingAsset')}"
+        fee = f"{tax_field(record, 'feeAmount')} {tax_field(record, 'feeAsset')}"
+        pnl = format_money(net_amount) if category == "realized_pnl" else "-"
+        funding = format_money(net_amount) if category == "funding" else "-"
+        movement = "yes" if category in ("deposit", "withdrawal", "transfer") else "no"
+        log(
+            f"    {index}. utc={tax_field(record, 'date')} type={tax_field(record, 'typeId')} "
+            f"label={tax_field(record, 'labelEn')} account={tax_field(record, 'account')} "
+            f"category={category} incoming={incoming} outgoing={outgoing} fee={fee} "
+            f"net={format_money(net_amount)} realized_pnl={pnl} funding={funding} "
+            f"deposit_withdrawal_transfer={movement}"
+        )
 
-    log(f"  sample record keys: {keys}")
-    log(
-        f"  sample record summary: date={date_value} label={label} "
-        f"outgoing={outgoing or '-'} incoming={incoming or '-'} fee={fee or '-'}"
+
+def summarize_tax_category_coverage(records: list[dict[str, Any]]) -> dict[str, Decimal]:
+    category_totals: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    categories_present: set[str] = set()
+    type_labels: set[str] = set()
+    fee_records = 0
+
+    for record in records:
+        category = tax_category(record)
+        categories_present.add(category)
+        type_labels.add(f"{tax_field(record, 'typeId')} / {tax_field(record, 'labelEn')}")
+        category_totals[category] += tax_net_amount(record)
+        if decimal_value(record.get("feeAmount")) != 0:
+            fee_records += 1
+
+    log("  detected type labels:")
+    if not type_labels:
+        log("    none")
+    for label in sorted(type_labels):
+        log(f"    {label}")
+
+    expected_categories = (
+        ("realized P&L", "realized_pnl"),
+        ("trading fee type labels", "fee"),
+        ("funding", "funding"),
+        ("deposits", "deposit"),
+        ("withdrawals", "withdrawal"),
+        ("transfers", "transfer"),
+        ("account adjustments", "unknown"),
+        ("bonuses/rebates", "bonus_rebate"),
     )
+    log("  category coverage:")
+    for label, category in expected_categories:
+        present = "yes" if category in categories_present else "no"
+        log(f"    {label}: {present}")
+    log(f"    fee amount fields present: {'yes' if fee_records else 'no'}")
+
+    log("  inferred tax totals by category:")
+    if not category_totals:
+        log("    none")
+    for category in sorted(category_totals):
+        log(f"    {category}: {format_money(category_totals[category])}")
+    return category_totals
+
+
+def summarize_tax_vs_existing_diagnostics(report_date: date, tax_records: list[dict[str, Any]]) -> None:
+    ledger_records = ledger_records_for_day(report_date)
+    trade_fills = recent_trade_fills_for_day(report_date)
+    tax_totals: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    ledger_totals: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    tax_fee_amount_total = Decimal("0")
+    trade_fee_total = Decimal("0")
+    trade_pnl_total = Decimal("0")
+
+    for record in tax_records:
+        tax_totals[tax_category(record)] += tax_net_amount(record)
+        tax_fee_amount_total += abs(decimal_value(record.get("feeAmount")))
+
+    for record in ledger_records:
+        ledger_totals[record["category"]] += decimal_value(record["amount"])
+
+    for fill in trade_fills:
+        trade_fee_total += abs(decimal_value(fill["fee"]))
+        trade_pnl_total += decimal_value(fill["pnl"])
+
+    ledger_fee_total = abs(ledger_totals["trading_fee"])
+    log("  comparison against existing diagnostics for selected Central day:")
+    log(f"    tax records: {len(tax_records)}")
+    log(f"    history-position ledger records: {len(ledger_records)}")
+    log(f"    recent trade fills stored: {len(trade_fills)}")
+    log(f"    tax realized P&L: {format_money(tax_totals['realized_pnl'])}")
+    log(f"    history-position realized P&L: {format_money(ledger_totals['realized_closed_position_pnl'])}")
+    log(f"    recent fill realized P&L: {format_money(trade_pnl_total)}")
+    log(f"    tax fee category net: {format_money(tax_totals['fee'])}")
+    log(f"    tax feeAmount fields total: {format_money(tax_fee_amount_total)}")
+    log(f"    history-position fees: {format_money(ledger_fee_total)}")
+    log(f"    recent fill fees: {format_money(trade_fee_total)}")
+    log(f"    tax funding: {format_money(tax_totals['funding'])}")
+    log(f"    history-position funding: {format_money(ledger_totals['funding'])}")
+    log(f"    tax deposits: {format_money(tax_totals['deposit'])}")
+    log(f"    tax withdrawals: {format_money(abs(tax_totals['withdrawal']))}")
+    log(f"    tax transfers: {format_money(tax_totals['transfer'])}")
+
+
+def extract_tax_records(response: dict[str, Any]) -> list[dict[str, Any]]:
+    data = response.get("data")
+    if not isinstance(data, dict):
+        return []
+    records = data.get("records")
+    if not isinstance(records, list):
+        return []
+    return [record for record in records if isinstance(record, dict)]
 
 
 def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date) -> None:
@@ -316,15 +492,14 @@ def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date
         "endTime": iso8601_utc_from_ms(end_ms),
         "dataTypeCodes": data_type_codes,
         "page": 1,
-        "pageSize": 10,
+        "pageSize": tax_page_size_from_env(),
     }
     base_url = tax_base_url_from_env()
 
     log("Tax/account activity endpoint probe (diagnostic only):")
     log(f"  endpoint: POST {base_url}{BITUNIX_TAX_FILING_PATH}")
     log("  docs: official Bitunix Spot Tax Filing Interface")
-    log(f"  query UTC range: {body['startTime']} to {body['endTime']}")
-    log(f"  data type codes: {', '.join(data_type_codes)}")
+    log("  request body excluding secrets: " + json.dumps(body, sort_keys=True, separators=(",", ":")))
 
     try:
         probe = client.probe_private_post(BITUNIX_TAX_FILING_PATH, body, base_url=base_url)
@@ -348,11 +523,20 @@ def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date
         current = data.get("current", "-")
         size = data.get("size", "-")
         pages = data.get("pages", "-")
-        records = data.get("records")
-        record_count = len(records) if isinstance(records, list) else 0
+        records = extract_tax_records(response)
         log(f"  pagination: page={current} size={size} pages={pages} total={total}")
-        log(f"  records returned on probe page: {record_count}")
-        summarize_tax_record_sample([record for record in records or [] if isinstance(record, dict)])
+        log(f"  records returned on probe page: {len(records)}")
+        storage_summary = insert_tax_records(records, body["startTime"], body["endTime"])
+        log("  raw tax record audit storage:")
+        log(f"    records returned by API: {storage_summary['api_returned']}")
+        log(f"    new records inserted: {storage_summary['inserted']}")
+        log(f"    existing records updated: {storage_summary['updated']}")
+        log(f"    duplicates skipped: {storage_summary['duplicates']}")
+        log(f"    total tax records in database: {storage_summary['total']}")
+        summarize_tax_record_sample(records)
+        summarize_tax_category_coverage(records)
+        persisted_day_records = [tax_record_from_db_row(row) for row in tax_records_for_day(report_date)]
+        summarize_tax_vs_existing_diagnostics(report_date, persisted_day_records)
         return
 
     log("  response data did not include a paginated tax filing object")

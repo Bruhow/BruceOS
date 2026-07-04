@@ -112,6 +112,27 @@ def trade_identifier(record: dict[str, Any]) -> str:
     return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
 
+def tax_record_identifier(record: dict[str, Any]) -> str:
+    exchange_id = first_present(record, ("referenceId", "txId", "id"))
+    if exchange_id not in (None, "", "-"):
+        return normalize_value(exchange_id)
+
+    values = [
+        first_present(record, ("date",)),
+        first_present(record, ("typeId",)),
+        first_present(record, ("labelEn",)),
+        first_present(record, ("account",)),
+        first_present(record, ("outgoingAsset",)),
+        first_present(record, ("outgoingAmount",)),
+        first_present(record, ("incomingAsset",)),
+        first_present(record, ("incomingAmount",)),
+        first_present(record, ("feeAsset",)),
+        first_present(record, ("feeAmount",)),
+    ]
+    fingerprint = "|".join(normalize_value(value) for value in values)
+    return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
+
+
 def position_identifier(record: dict[str, Any]) -> str:
     exchange_id = first_present(record, ("positionId", "id"))
     if exchange_id not in (None, ""):
@@ -174,6 +195,31 @@ def initialize_database(connection: sqlite3.Connection) -> None:
         )
         """
     )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tax_records (
+            tax_record_id TEXT PRIMARY KEY,
+            source TEXT NOT NULL,
+            query_start_utc TEXT NOT NULL,
+            query_end_utc TEXT NOT NULL,
+            record_date_utc TEXT,
+            timestamp_ms INTEGER,
+            utc_time TEXT,
+            local_time TEXT,
+            type_id TEXT,
+            label TEXT,
+            account TEXT,
+            outgoing_asset TEXT,
+            outgoing_amount TEXT,
+            incoming_asset TEXT,
+            incoming_amount TEXT,
+            fee_asset TEXT,
+            fee_amount TEXT,
+            raw_json TEXT NOT NULL,
+            inserted_at_utc TEXT NOT NULL
+        )
+        """
+    )
     ensure_column(connection, "ledger_transactions", "amount_field", "TEXT")
     connection.commit()
 
@@ -198,6 +244,48 @@ def trade_row(record: dict[str, Any]) -> dict[str, Any]:
         "timestamp_ms": timestamp_ms,
         "utc_time": utc_time,
         "local_time": local_time,
+        "raw_json": json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+        "inserted_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+    }
+
+
+def tax_timestamp_to_datetimes(value: Any) -> tuple[int | None, str, str]:
+    if value in (None, "", "-"):
+        return None, "-", "-"
+    try:
+        text = str(value).strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        milliseconds = int(dt.astimezone(timezone.utc).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return timestamp_to_datetimes(value)
+
+    return timestamp_to_datetimes(milliseconds)
+
+
+def tax_record_row(record: dict[str, Any], query_start_utc: str, query_end_utc: str) -> dict[str, Any]:
+    timestamp_ms, utc_time, local_time = tax_timestamp_to_datetimes(first_present(record, ("date",)))
+    return {
+        "tax_record_id": tax_record_identifier(record),
+        "source": "bitunix_tax_filing",
+        "query_start_utc": query_start_utc,
+        "query_end_utc": query_end_utc,
+        "record_date_utc": normalize_value(first_present(record, ("date",))),
+        "timestamp_ms": timestamp_ms,
+        "utc_time": utc_time,
+        "local_time": local_time,
+        "type_id": normalize_value(first_present(record, ("typeId",))),
+        "label": normalize_value(first_present(record, ("labelEn",))),
+        "account": normalize_value(first_present(record, ("account",))),
+        "outgoing_asset": normalize_value(first_present(record, ("outgoingAsset",))),
+        "outgoing_amount": normalize_value(first_present(record, ("outgoingAmount",))),
+        "incoming_asset": normalize_value(first_present(record, ("incomingAsset",))),
+        "incoming_amount": normalize_value(first_present(record, ("incomingAmount",))),
+        "fee_asset": normalize_value(first_present(record, ("feeAsset",))),
+        "fee_amount": normalize_value(first_present(record, ("feeAmount",))),
         "raw_json": json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
         "inserted_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
     }
@@ -238,6 +326,93 @@ def insert_new_trades(records: list[dict[str, Any]], db_path: Path = DB_PATH) ->
     return {
         "api_returned": len(records),
         "inserted": inserted,
+        "duplicates": duplicates,
+        "total": total,
+    }
+
+
+def insert_tax_records(
+    records: list[dict[str, Any]],
+    query_start_utc: str,
+    query_end_utc: str,
+    db_path: Path = DB_PATH,
+) -> dict[str, int]:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        inserted = 0
+        duplicates = 0
+        updated = 0
+
+        for record in records:
+            row = tax_record_row(record, query_start_utc, query_end_utc)
+            existing = connection.execute(
+                """
+                SELECT raw_json
+                FROM tax_records
+                WHERE tax_record_id = ?
+                """,
+                (row["tax_record_id"],),
+            ).fetchone()
+            cursor = connection.execute(
+                """
+                INSERT OR IGNORE INTO tax_records (
+                    tax_record_id, source, query_start_utc, query_end_utc, record_date_utc,
+                    timestamp_ms, utc_time, local_time, type_id, label, account,
+                    outgoing_asset, outgoing_amount, incoming_asset, incoming_amount,
+                    fee_asset, fee_amount, raw_json, inserted_at_utc
+                )
+                VALUES (
+                    :tax_record_id, :source, :query_start_utc, :query_end_utc, :record_date_utc,
+                    :timestamp_ms, :utc_time, :local_time, :type_id, :label, :account,
+                    :outgoing_asset, :outgoing_amount, :incoming_asset, :incoming_amount,
+                    :fee_asset, :fee_amount, :raw_json, :inserted_at_utc
+                )
+                """,
+                row,
+            )
+            if cursor.rowcount == 1:
+                inserted += 1
+                continue
+
+            connection.execute(
+                """
+                UPDATE tax_records
+                SET source = :source,
+                    query_start_utc = :query_start_utc,
+                    query_end_utc = :query_end_utc,
+                    record_date_utc = :record_date_utc,
+                    timestamp_ms = :timestamp_ms,
+                    utc_time = :utc_time,
+                    local_time = :local_time,
+                    type_id = :type_id,
+                    label = :label,
+                    account = :account,
+                    outgoing_asset = :outgoing_asset,
+                    outgoing_amount = :outgoing_amount,
+                    incoming_asset = :incoming_asset,
+                    incoming_amount = :incoming_amount,
+                    fee_asset = :fee_asset,
+                    fee_amount = :fee_amount,
+                    raw_json = :raw_json
+                WHERE tax_record_id = :tax_record_id
+                """,
+                row,
+            )
+            if existing is not None and existing["raw_json"] == row["raw_json"]:
+                duplicates += 1
+            else:
+                updated += 1
+
+        total = connection.execute("SELECT COUNT(*) FROM tax_records").fetchone()[0]
+        connection.commit()
+    finally:
+        connection.close()
+
+    return {
+        "api_returned": len(records),
+        "inserted": inserted,
+        "updated": updated,
         "duplicates": duplicates,
         "total": total,
     }
@@ -406,6 +581,30 @@ def recent_trade_fills_for_day(report_date: date, db_path: Path = DB_PATH) -> li
             FROM trades
             WHERE timestamp_ms BETWEEN ? AND ?
             ORDER BY timestamp_ms ASC
+            """,
+            (start_ms, end_ms),
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return [dict(row) for row in rows]
+
+
+def tax_records_for_day(report_date: date, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    start_ms, end_ms = local_day_bounds_ms(report_date)
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            """
+            SELECT
+                tax_record_id, source, query_start_utc, query_end_utc, record_date_utc,
+                timestamp_ms, utc_time, local_time, type_id, label, account,
+                outgoing_asset, outgoing_amount, incoming_asset, incoming_amount,
+                fee_asset, fee_amount, raw_json
+            FROM tax_records
+            WHERE timestamp_ms BETWEEN ? AND ?
+            ORDER BY timestamp_ms ASC, type_id ASC, label ASC
             """,
             (start_ms, end_ms),
         ).fetchall()
