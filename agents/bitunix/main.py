@@ -128,6 +128,7 @@ def persist_settled_position_ledger(response: dict[str, Any]) -> None:
     log(f"History positions returned by API: {summary['api_returned']}")
     log(f"Ledger records derived: {summary['derived_records']}")
     log(f"New ledger records inserted: {summary['inserted']}")
+    log(f"Existing ledger records updated: {summary['updated']}")
     log(f"Ledger duplicates skipped: {summary['duplicates']}")
     log(f"Total ledger records in database: {summary['total']}")
 
@@ -200,7 +201,8 @@ def summarize_reconciliation_diagnostics(summary: DailySummary) -> None:
         log(
             f"  {index}. local={record['local_time']} utc={record['utc_time']} "
             f"category={record['category']} symbol={record['symbol'] or '-'} "
-            f"amount={format_money(amount)} source_id={record['source_id']} "
+            f"amount={format_money(amount)} amount_field={record['amount_field'] or '-'} "
+            f"source_id={record['source_id']} "
             f"transaction_id={record['transaction_id']} raw={raw_fields}"
         )
 

@@ -83,7 +83,15 @@ def decimal_value(value: Any) -> Decimal:
 
 
 def signed_fee(value: Any) -> Decimal:
-    return abs(decimal_value(value))
+    return -abs(decimal_value(value))
+
+
+def first_present_with_key(record: dict[str, Any], keys: tuple[str, ...]) -> tuple[str, Any]:
+    for key in keys:
+        value = record.get(key)
+        if value not in (None, ""):
+            return key, value
+    return "", None
 
 
 def trade_identifier(record: dict[str, Any]) -> str:
@@ -157,6 +165,7 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             category TEXT NOT NULL,
             symbol TEXT,
             amount TEXT NOT NULL,
+            amount_field TEXT,
             timestamp_ms INTEGER,
             utc_time TEXT,
             local_time TEXT,
@@ -165,7 +174,15 @@ def initialize_database(connection: sqlite3.Connection) -> None:
         )
         """
     )
+    ensure_column(connection, "ledger_transactions", "amount_field", "TEXT")
     connection.commit()
+
+
+def ensure_column(connection: sqlite3.Connection, table_name: str, column_name: str, definition: str) -> None:
+    columns = connection.execute(f"PRAGMA table_info({table_name})").fetchall()
+    if any(column["name"] == column_name for column in columns):
+        return
+    connection.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}")
 
 
 def trade_row(record: dict[str, Any]) -> dict[str, Any]:
@@ -232,17 +249,20 @@ def ledger_rows_from_position(record: dict[str, Any]) -> list[dict[str, Any]]:
     raw_json = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     inserted_at_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     symbol = normalize_value(first_present(record, ("symbol",)))
+    pnl_field, pnl_value = first_present_with_key(record, ("realizedPNL", "realizedPnl", "pnl"))
+    fee_field, fee_value = first_present_with_key(record, ("fee", "tradeFee"))
+    funding_field, funding_value = first_present_with_key(record, ("funding", "fundingFee"))
     entries = [
-        ("realized_closed_position_pnl", decimal_value(first_present(record, ("realizedPNL", "realizedPnl", "pnl")))),
-        ("trading_fee", signed_fee(first_present(record, ("fee", "tradeFee")))),
-        ("funding", decimal_value(first_present(record, ("funding", "fundingFee")))),
+        ("realized_closed_position_pnl", pnl_field, decimal_value(pnl_value)),
+        ("trading_fee", fee_field, signed_fee(fee_value)),
+        ("funding", funding_field, decimal_value(funding_value)),
     ]
 
     rows: list[dict[str, Any]] = []
-    for category, amount in entries:
+    for category, amount_field, amount in entries:
         if amount == 0:
             continue
-        transaction_id = hashlib.sha256(f"{source_id}|{category}|{timestamp_ms}|{amount}".encode("utf-8")).hexdigest()
+        transaction_id = hashlib.sha256(f"{source_id}|{category}".encode("utf-8")).hexdigest()
         rows.append(
             {
                 "transaction_id": transaction_id,
@@ -251,6 +271,7 @@ def ledger_rows_from_position(record: dict[str, Any]) -> list[dict[str, Any]]:
                 "category": category,
                 "symbol": symbol,
                 "amount": str(amount),
+                "amount_field": amount_field,
                 "timestamp_ms": timestamp_ms,
                 "utc_time": utc_time,
                 "local_time": local_time,
@@ -267,19 +288,38 @@ def insert_settled_position_ledger(records: list[dict[str, Any]], db_path: Path 
         initialize_database(connection)
         inserted = 0
         duplicates = 0
+        updated = 0
         derived_rows = 0
 
         for record in records:
             for row in ledger_rows_from_position(record):
                 derived_rows += 1
+                existing = connection.execute(
+                    """
+                    SELECT amount, amount_field, timestamp_ms, raw_json
+                    FROM ledger_transactions
+                    WHERE transaction_id = ?
+                    """,
+                    (row["transaction_id"],),
+                ).fetchone()
+                connection.execute(
+                    """
+                    DELETE FROM ledger_transactions
+                    WHERE source = :source
+                      AND source_id = :source_id
+                      AND category = :category
+                      AND transaction_id <> :transaction_id
+                    """,
+                    row,
+                )
                 cursor = connection.execute(
                     """
                     INSERT OR IGNORE INTO ledger_transactions (
-                        transaction_id, source, source_id, category, symbol, amount,
+                        transaction_id, source, source_id, category, symbol, amount, amount_field,
                         timestamp_ms, utc_time, local_time, raw_json, inserted_at_utc
                     )
                     VALUES (
-                        :transaction_id, :source, :source_id, :category, :symbol, :amount,
+                        :transaction_id, :source, :source_id, :category, :symbol, :amount, :amount_field,
                         :timestamp_ms, :utc_time, :local_time, :raw_json, :inserted_at_utc
                     )
                     """,
@@ -288,7 +328,33 @@ def insert_settled_position_ledger(records: list[dict[str, Any]], db_path: Path 
                 if cursor.rowcount == 1:
                     inserted += 1
                 else:
-                    duplicates += 1
+                    connection.execute(
+                        """
+                        UPDATE ledger_transactions
+                        SET source = :source,
+                            source_id = :source_id,
+                            category = :category,
+                            symbol = :symbol,
+                            amount = :amount,
+                            amount_field = :amount_field,
+                            timestamp_ms = :timestamp_ms,
+                            utc_time = :utc_time,
+                            local_time = :local_time,
+                            raw_json = :raw_json
+                        WHERE transaction_id = :transaction_id
+                        """,
+                        row,
+                    )
+                    if (
+                        existing is not None
+                        and existing["amount"] == row["amount"]
+                        and existing["amount_field"] == row["amount_field"]
+                        and existing["timestamp_ms"] == row["timestamp_ms"]
+                        and existing["raw_json"] == row["raw_json"]
+                    ):
+                        duplicates += 1
+                    else:
+                        updated += 1
 
         total = connection.execute("SELECT COUNT(*) FROM ledger_transactions").fetchone()[0]
         connection.commit()
@@ -299,6 +365,7 @@ def insert_settled_position_ledger(records: list[dict[str, Any]], db_path: Path 
         "api_returned": len(records),
         "derived_records": derived_rows,
         "inserted": inserted,
+        "updated": updated,
         "duplicates": duplicates,
         "total": total,
     }
@@ -312,7 +379,7 @@ def ledger_records_for_day(report_date: date, db_path: Path = DB_PATH) -> list[d
         rows = connection.execute(
             """
             SELECT
-                transaction_id, source, source_id, category, symbol, amount,
+                transaction_id, source, source_id, category, symbol, amount, amount_field,
                 timestamp_ms, utc_time, local_time, raw_json
             FROM ledger_transactions
             WHERE timestamp_ms BETWEEN ? AND ?
@@ -374,9 +441,13 @@ def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> D
         "transfer_adjustment": Decimal("0"),
         "unknown": Decimal("0"),
     }
+    fee_cost_total = Decimal("0")
     for row in rows:
         category = row["category"] if row["category"] in totals else "unknown"
-        totals[category] += decimal_value(row["amount"])
+        amount = decimal_value(row["amount"])
+        totals[category] += amount
+        if category == "trading_fee":
+            fee_cost_total += abs(amount)
 
     return DailySummary(
         report_date=summary_date,
@@ -385,7 +456,7 @@ def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> D
         starting_balance=None,
         ending_balance=None,
         realized_pnl_total=totals["realized_closed_position_pnl"],
-        fees_total=totals["trading_fee"],
+        fees_total=fee_cost_total,
         funding_total=totals["funding"],
         deposits_total=totals["deposit"],
         withdrawals_total=totals["withdrawal"],
