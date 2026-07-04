@@ -30,13 +30,33 @@ TIMESTAMP_KEYS = ("ctime", "createTime", "time", "timestamp")
 class DailySummary:
     report_date: date
     timezone_name: str
-    trade_count: int
+    ledger_record_count: int
+    starting_balance: Decimal | None
+    ending_balance: Decimal | None
     realized_pnl_total: Decimal
     fees_total: Decimal
+    funding_total: Decimal
+    deposits_total: Decimal
+    withdrawals_total: Decimal
+    transfers_adjustments_total: Decimal
+    unknown_total: Decimal
+    limitations: tuple[str, ...]
 
     @property
     def net_after_fees(self) -> Decimal:
-        return self.realized_pnl_total - self.fees_total
+        return self.realized_pnl_total + self.funding_total - self.fees_total
+
+    @property
+    def net_account_movement(self) -> Decimal:
+        return (
+            self.realized_pnl_total
+            + self.funding_total
+            - self.fees_total
+            + self.deposits_total
+            - self.withdrawals_total
+            + self.transfers_adjustments_total
+            + self.unknown_total
+        )
 
 
 def first_present(record: dict[str, Any], keys: tuple[str, ...], default: Any = None) -> Any:
@@ -62,6 +82,10 @@ def decimal_value(value: Any) -> Decimal:
         return Decimal("0")
 
 
+def signed_fee(value: Any) -> Decimal:
+    return abs(decimal_value(value))
+
+
 def trade_identifier(record: dict[str, Any]) -> str:
     exchange_id = first_present(record, TRADE_ID_KEYS)
     if exchange_id not in (None, ""):
@@ -75,6 +99,24 @@ def trade_identifier(record: dict[str, Any]) -> str:
         first_present(record, ("fee", "tradeFee")),
         first_present(record, ("realizedPNL", "realizedPnl", "profit", "pnl")),
         first_present(record, TIMESTAMP_KEYS),
+    ]
+    fingerprint = "|".join(normalize_value(value) for value in values)
+    return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
+
+
+def position_identifier(record: dict[str, Any]) -> str:
+    exchange_id = first_present(record, ("positionId", "id"))
+    if exchange_id not in (None, ""):
+        return normalize_value(exchange_id)
+
+    values = [
+        first_present(record, ("symbol",)),
+        first_present(record, ("side",)),
+        first_present(record, ("maxQty", "qty", "amount")),
+        first_present(record, ("entryPrice",)),
+        first_present(record, ("closePrice",)),
+        first_present(record, ("realizedPNL", "realizedPnl")),
+        first_present(record, ("mtime", "ctime")),
     ]
     fingerprint = "|".join(normalize_value(value) for value in values)
     return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
@@ -98,6 +140,23 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             price TEXT,
             fee TEXT,
             pnl TEXT,
+            timestamp_ms INTEGER,
+            utc_time TEXT,
+            local_time TEXT,
+            raw_json TEXT NOT NULL,
+            inserted_at_utc TEXT NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ledger_transactions (
+            transaction_id TEXT PRIMARY KEY,
+            source TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            category TEXT NOT NULL,
+            symbol TEXT,
+            amount TEXT NOT NULL,
             timestamp_ms INTEGER,
             utc_time TEXT,
             local_time TEXT,
@@ -167,6 +226,84 @@ def insert_new_trades(records: list[dict[str, Any]], db_path: Path = DB_PATH) ->
     }
 
 
+def ledger_rows_from_position(record: dict[str, Any]) -> list[dict[str, Any]]:
+    source_id = position_identifier(record)
+    timestamp_ms, utc_time, local_time = timestamp_to_datetimes(first_present(record, ("mtime", "ctime")))
+    raw_json = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    inserted_at_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    symbol = normalize_value(first_present(record, ("symbol",)))
+    entries = [
+        ("realized_closed_position_pnl", decimal_value(first_present(record, ("realizedPNL", "realizedPnl", "pnl")))),
+        ("trading_fee", signed_fee(first_present(record, ("fee", "tradeFee")))),
+        ("funding", decimal_value(first_present(record, ("funding", "fundingFee")))),
+    ]
+
+    rows: list[dict[str, Any]] = []
+    for category, amount in entries:
+        if amount == 0:
+            continue
+        transaction_id = hashlib.sha256(f"{source_id}|{category}|{timestamp_ms}|{amount}".encode("utf-8")).hexdigest()
+        rows.append(
+            {
+                "transaction_id": transaction_id,
+                "source": "bitunix_history_positions",
+                "source_id": source_id,
+                "category": category,
+                "symbol": symbol,
+                "amount": str(amount),
+                "timestamp_ms": timestamp_ms,
+                "utc_time": utc_time,
+                "local_time": local_time,
+                "raw_json": raw_json,
+                "inserted_at_utc": inserted_at_utc,
+            }
+        )
+    return rows
+
+
+def insert_settled_position_ledger(records: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[str, int]:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        inserted = 0
+        duplicates = 0
+        derived_rows = 0
+
+        for record in records:
+            for row in ledger_rows_from_position(record):
+                derived_rows += 1
+                cursor = connection.execute(
+                    """
+                    INSERT OR IGNORE INTO ledger_transactions (
+                        transaction_id, source, source_id, category, symbol, amount,
+                        timestamp_ms, utc_time, local_time, raw_json, inserted_at_utc
+                    )
+                    VALUES (
+                        :transaction_id, :source, :source_id, :category, :symbol, :amount,
+                        :timestamp_ms, :utc_time, :local_time, :raw_json, :inserted_at_utc
+                    )
+                    """,
+                    row,
+                )
+                if cursor.rowcount == 1:
+                    inserted += 1
+                else:
+                    duplicates += 1
+
+        total = connection.execute("SELECT COUNT(*) FROM ledger_transactions").fetchone()[0]
+        connection.commit()
+    finally:
+        connection.close()
+
+    return {
+        "api_returned": len(records),
+        "derived_records": derived_rows,
+        "inserted": inserted,
+        "duplicates": duplicates,
+        "total": total,
+    }
+
+
 def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> DailySummary:
     summary_date = report_date or today_local()
     start_ms, end_ms = local_day_bounds_ms(summary_date)
@@ -175,8 +312,8 @@ def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> D
         initialize_database(connection)
         rows = connection.execute(
             """
-            SELECT pnl, fee
-            FROM trades
+            SELECT category, amount
+            FROM ledger_transactions
             WHERE timestamp_ms BETWEEN ? AND ?
             """,
             (start_ms, end_ms),
@@ -184,12 +321,37 @@ def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> D
     finally:
         connection.close()
 
-    realized_pnl_total = sum((decimal_value(row["pnl"]) for row in rows), Decimal("0"))
-    fees_total = sum((decimal_value(row["fee"]) for row in rows), Decimal("0"))
+    totals = {
+        "realized_closed_position_pnl": Decimal("0"),
+        "trading_fee": Decimal("0"),
+        "funding": Decimal("0"),
+        "deposit": Decimal("0"),
+        "withdrawal": Decimal("0"),
+        "transfer_adjustment": Decimal("0"),
+        "unknown": Decimal("0"),
+    }
+    for row in rows:
+        category = row["category"] if row["category"] in totals else "unknown"
+        totals[category] += decimal_value(row["amount"])
+
     return DailySummary(
         report_date=summary_date,
         timezone_name=DEFAULT_LOCAL_TIMEZONE,
-        trade_count=len(rows),
-        realized_pnl_total=realized_pnl_total,
-        fees_total=fees_total,
+        ledger_record_count=len(rows),
+        starting_balance=None,
+        ending_balance=None,
+        realized_pnl_total=totals["realized_closed_position_pnl"],
+        fees_total=totals["trading_fee"],
+        funding_total=totals["funding"],
+        deposits_total=totals["deposit"],
+        withdrawals_total=totals["withdrawal"],
+        transfers_adjustments_total=totals["transfer_adjustment"],
+        unknown_total=totals["unknown"],
+        limitations=(
+            "Bitunix futures docs did not expose a general settled account transaction ledger endpoint.",
+            "Report uses history positions records for realized closed-position P&L, trading fees, and funding.",
+            "History position timestamps are treated as settlement time using mtime when present.",
+            "Current import fetches the most recent 100 history positions per run; pagination/backfill is still needed for heavy trading days.",
+            "Starting balance, ending balance, deposits, withdrawals, transfers, and adjustments are unavailable unless a richer ledger endpoint is added.",
+        ),
     )

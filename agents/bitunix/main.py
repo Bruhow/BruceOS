@@ -8,10 +8,10 @@ if str(BRUCEOS_ROOT) not in sys.path:
 
 from bitunix_client import BitunixClient, extract_records
 from config import load_config
-from database import DailySummary, daily_summary, insert_new_trades
+from database import DailySummary, daily_summary, insert_new_trades, insert_settled_position_ledger
 from core.formatting import format_money
 from core.logging import log
-from core.time_utils import milliseconds_to_local, milliseconds_to_utc
+from core.time_utils import milliseconds_to_local, milliseconds_to_utc, today_local
 
 
 def summarize_account(response: dict[str, Any]) -> None:
@@ -66,8 +66,8 @@ def summarize_trade_history(response: dict[str, Any]) -> None:
             log("Data keys: " + ", ".join(sorted(data.keys())))
         return
 
-    log(f"Recent trade records returned: {len(records)}")
-    log("Most recent trades:")
+    log(f"Recent trade fill records returned: {len(records)}")
+    log("Most recent trade fills (diagnostic; not authoritative daily P&L):")
 
     for index, record in enumerate(records[:10], start=1):
         symbol = first_present(record, ("symbol", "pair"))
@@ -97,13 +97,33 @@ def persist_trade_history(response: dict[str, Any]) -> None:
     log(f"Total trades in database: {summary['total']}")
 
 
+def persist_settled_position_ledger(response: dict[str, Any]) -> None:
+    records = extract_records(response)
+    summary = insert_settled_position_ledger(records)
+    log("Settled ledger storage summary:")
+    log(f"History positions returned by API: {summary['api_returned']}")
+    log(f"Ledger records derived: {summary['derived_records']}")
+    log(f"New ledger records inserted: {summary['inserted']}")
+    log(f"Ledger duplicates skipped: {summary['duplicates']}")
+    log(f"Total ledger records in database: {summary['total']}")
+
+
 def summarize_today(summary: DailySummary) -> None:
-    log("Daily Bitunix summary:")
+    log("Reconciled daily Bitunix summary:")
     log(f"Report date: {summary.report_date.isoformat()} {summary.timezone_name}")
-    log(f"Trade count: {summary.trade_count}")
-    log(f"Realized P&L total: {format_money(summary.realized_pnl_total)}")
-    log(f"Fees total: {format_money(summary.fees_total)}")
+    log(f"Starting balance: {format_money(summary.starting_balance)}")
+    log(f"Ending balance: {format_money(summary.ending_balance)}")
+    log(f"Realized trading P&L: {format_money(summary.realized_pnl_total)}")
+    log(f"Fees: {format_money(summary.fees_total)}")
+    log(f"Funding: {format_money(summary.funding_total)}")
+    log(f"Deposits: {format_money(summary.deposits_total)}")
+    log(f"Withdrawals: {format_money(summary.withdrawals_total)}")
+    log(f"Transfers/adjustments: {format_money(summary.transfers_adjustments_total)}")
     log(f"Net after fees: {format_money(summary.net_after_fees)}")
+    log(f"Net account movement: {format_money(summary.net_account_movement)}")
+    log(f"Ledger records used: {summary.ledger_record_count}")
+    for limitation in summary.limitations:
+        log(f"Reconciliation note: {limitation}")
 
 
 def main() -> None:
@@ -135,9 +155,17 @@ def main() -> None:
         trade_response = client.get_history_trades(limit=10)
         summarize_trade_history(trade_response)
         persist_trade_history(trade_response)
-        summarize_today(daily_summary())
     except Exception as exc:
         log(f"WARNING: Bitunix trade history request failed: {exc}")
+
+    try:
+        report_date = today_local()
+        log("Requesting Bitunix settled history positions for reconciliation...")
+        positions_response = client.get_history_positions(limit=100)
+        persist_settled_position_ledger(positions_response)
+        summarize_today(daily_summary(report_date))
+    except Exception as exc:
+        log(f"WARNING: Bitunix settled position reconciliation failed: {exc}")
 
     log("Status: ready")
 
