@@ -546,6 +546,42 @@ def insert_settled_position_ledger(records: list[dict[str, Any]], db_path: Path 
     }
 
 
+def clear_settled_position_ledger(db_path: Path = DB_PATH) -> int:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        cursor = connection.execute(
+            """
+            DELETE FROM ledger_transactions
+            WHERE source = 'bitunix_history_positions'
+            """
+        )
+        connection.commit()
+        return cursor.rowcount
+    finally:
+        connection.close()
+
+
+def newest_settlement_ms(db_path: Path = DB_PATH) -> int | None:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        row = connection.execute(
+            """
+            SELECT MAX(timestamp_ms) AS newest
+            FROM ledger_transactions
+            WHERE source = 'bitunix_history_positions'
+              AND timestamp_ms IS NOT NULL
+            """
+        ).fetchone()
+    finally:
+        connection.close()
+
+    if row is None or row["newest"] is None:
+        return None
+    return int(row["newest"])
+
+
 def ledger_records_for_day(report_date: date, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
     start_ms, end_ms = local_day_bounds_ms(report_date)
     connection = connect(db_path)
@@ -566,6 +602,61 @@ def ledger_records_for_day(report_date: date, db_path: Path = DB_PATH) -> list[d
         connection.close()
 
     return [dict(row) for row in rows]
+
+
+def ledger_records_between(
+    start_ms: int | None = None,
+    end_ms: int | None = None,
+    db_path: Path = DB_PATH,
+) -> list[dict[str, Any]]:
+    clauses = ["timestamp_ms IS NOT NULL"]
+    params: list[Any] = []
+    if start_ms is not None:
+        clauses.append("timestamp_ms >= ?")
+        params.append(start_ms)
+    if end_ms is not None:
+        clauses.append("timestamp_ms <= ?")
+        params.append(end_ms)
+
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            f"""
+            SELECT
+                transaction_id, source, source_id, category, symbol, amount, amount_field,
+                timestamp_ms, utc_time, local_time, raw_json
+            FROM ledger_transactions
+            WHERE {' AND '.join(clauses)}
+            ORDER BY timestamp_ms ASC, source_id ASC, category ASC
+            """,
+            params,
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return [dict(row) for row in rows]
+
+
+def all_ledger_bounds(db_path: Path = DB_PATH) -> tuple[int | None, int | None]:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        row = connection.execute(
+            """
+            SELECT MIN(timestamp_ms) AS oldest, MAX(timestamp_ms) AS newest
+            FROM ledger_transactions
+            WHERE timestamp_ms IS NOT NULL
+            """
+        ).fetchone()
+    finally:
+        connection.close()
+
+    if row is None:
+        return None, None
+    oldest = int(row["oldest"]) if row["oldest"] is not None else None
+    newest = int(row["newest"]) if row["newest"] is not None else None
+    return oldest, newest
 
 
 def recent_trade_fills_for_day(report_date: date, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
@@ -665,7 +756,7 @@ def daily_summary(report_date: date | None = None, db_path: Path = DB_PATH) -> D
             "Bitunix futures docs did not expose a general settled account transaction ledger endpoint.",
             "Report uses history positions records for realized closed-position P&L, trading fees, and funding.",
             "History position timestamps are treated as settlement time using mtime when present.",
-            "Current import fetches the most recent 100 history positions per run; pagination/backfill is still needed for heavy trading days.",
-            "Starting balance, ending balance, deposits, withdrawals, transfers, and adjustments are unavailable unless a richer ledger endpoint is added.",
+            "History position import paginates and syncs incrementally after the newest stored settlement by default.",
+            "Deposits, withdrawals, transfers, and adjustments remain unavailable in the authoritative ledger unless a richer ledger endpoint is promoted.",
         ),
     )

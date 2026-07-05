@@ -11,16 +11,19 @@ BRUCEOS_ROOT = Path(__file__).resolve().parents[2]
 if str(BRUCEOS_ROOT) not in sys.path:
     sys.path.insert(0, str(BRUCEOS_ROOT))
 
+from accounting import AccountingReport, build_accounting_reports
 from bitunix_client import BitunixClient, extract_records
 from config import load_config
 from database import (
     DailySummary,
+    clear_settled_position_ledger,
     daily_summary,
     decimal_value,
     insert_new_trades,
     insert_settled_position_ledger,
     insert_tax_records,
     ledger_records_for_day,
+    newest_settlement_ms,
     recent_trade_fills_for_day,
     tax_records_for_day,
 )
@@ -99,6 +102,34 @@ def report_date_from_env() -> date:
     except ValueError:
         log(f"WARNING: Invalid BITUNIX_REPORT_DATE={value!r}; using today's Central date.")
         return today_local()
+
+
+def bool_env(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in ("1", "true", "yes", "y", "on")
+
+
+def history_page_limit_from_env() -> int:
+    value = os.getenv("BITUNIX_HISTORY_PAGE_LIMIT", "").strip()
+    if not value:
+        return 100
+    try:
+        limit = int(value)
+    except ValueError:
+        log(f"WARNING: Invalid BITUNIX_HISTORY_PAGE_LIMIT={value!r}; using 100.")
+        return 100
+    return max(1, min(limit, 100))
+
+
+def history_max_pages_from_env() -> int:
+    value = os.getenv("BITUNIX_HISTORY_MAX_PAGES", "").strip()
+    if not value:
+        return 1000
+    try:
+        pages = int(value)
+    except ValueError:
+        log(f"WARNING: Invalid BITUNIX_HISTORY_MAX_PAGES={value!r}; using 1000.")
+        return 1000
+    return max(1, pages)
 
 
 def tax_base_url_from_env() -> str:
@@ -246,6 +277,62 @@ def persist_settled_position_ledger(response: dict[str, Any]) -> None:
     log(f"Total ledger records in database: {summary['total']}")
 
 
+def fetch_all_history_positions(client: BitunixClient, start_time: int | None = None) -> list[dict[str, Any]]:
+    limit = history_page_limit_from_env()
+    max_pages = history_max_pages_from_env()
+    records: list[dict[str, Any]] = []
+    seen_page_fingerprints: set[str] = set()
+
+    log("Requesting Bitunix settled history positions for reconciliation...")
+    if start_time is None:
+        log("History position sync mode: full range")
+    else:
+        log(f"History position sync mode: incremental from timestamp_ms>{start_time - 1}")
+    log(f"History position pagination: limit={limit} max_pages={max_pages}")
+
+    for page_index in range(max_pages):
+        skip = page_index * limit
+        response = client.get_history_positions(start_time=start_time, limit=limit, skip=skip)
+        page_records = extract_records(response)
+        fingerprint = json.dumps(page_records, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        if fingerprint in seen_page_fingerprints:
+            log("WARNING: History position pagination returned a repeated page; stopping to avoid a loop.")
+            break
+        seen_page_fingerprints.add(fingerprint)
+        records.extend(page_records)
+        log(f"History position page {page_index + 1}: returned={len(page_records)} skip={skip}")
+        if len(page_records) < limit:
+            break
+    else:
+        log("WARNING: Reached BITUNIX_HISTORY_MAX_PAGES before the API returned a short page.")
+
+    log(f"History position records returned across pages: {len(records)}")
+    return records
+
+
+def sync_settled_position_ledger(client: BitunixClient) -> None:
+    full_rebuild = bool_env("BITUNIX_FULL_REBUILD")
+    if full_rebuild:
+        deleted = clear_settled_position_ledger()
+        log(f"Full rebuild requested: deleted {deleted} existing history-position ledger rows.")
+        start_time = None
+    else:
+        newest_ms = newest_settlement_ms()
+        start_time = newest_ms + 1 if newest_ms is not None else None
+        if newest_ms is not None:
+            log(f"Newest stored settlement timestamp_ms: {newest_ms}")
+
+    records = fetch_all_history_positions(client, start_time=start_time)
+    summary = insert_settled_position_ledger(records)
+    log("Settled ledger storage summary:")
+    log(f"History positions returned by API: {summary['api_returned']}")
+    log(f"Ledger records derived: {summary['derived_records']}")
+    log(f"New ledger records inserted: {summary['inserted']}")
+    log(f"Existing ledger records updated: {summary['updated']}")
+    log(f"Ledger duplicates skipped: {summary['duplicates']}")
+    log(f"Total ledger records in database: {summary['total']}")
+
+
 def summarize_today(summary: DailySummary) -> None:
     log("Reconciled daily Bitunix summary:")
     log(f"Report date: {summary.report_date.isoformat()} {summary.timezone_name}")
@@ -295,6 +382,7 @@ def summarize_reconciliation_diagnostics(summary: DailySummary) -> None:
     if not ledger_records:
         log("  none")
     for index, record in enumerate(ledger_records, start=1):
+        amount = decimal_value(record["amount"])
         raw_fields = compact_raw_fields(
             record["raw_json"],
             (
@@ -363,6 +451,36 @@ def summarize_reconciliation_diagnostics(summary: DailySummary) -> None:
 
     log("Unavailable ledger categories:")
     log("  starting_balance, ending_balance, deposits, withdrawals, transfers, adjustments, bonuses")
+
+
+def summarize_accounting_reports(reference_date: date) -> None:
+    log("Accounting engine reports:")
+    reports = build_accounting_reports(reference_date)
+    for report in reports:
+        summarize_accounting_report(report)
+
+
+def summarize_accounting_report(report: AccountingReport) -> None:
+    log(f"  {report.name}:")
+    log(f"    Starting balance: {format_money(report.starting_balance)}")
+    log(f"    Ending balance: {format_money(report.ending_balance)}")
+    log(f"    Realized P&L: {format_money(report.realized_pnl)}")
+    log(f"    Fees: {format_money(report.fees)}")
+    log(f"    Funding: {format_money(report.funding)}")
+    log(f"    Net: {format_money(report.net)}")
+    log(f"    Trade Count: {report.trade_count}")
+    log(f"    Winning Trades: {report.winning_trades}")
+    log(f"    Losing Trades: {report.losing_trades}")
+    log(f"    Largest Win: {format_money(report.largest_win)}")
+    log(f"    Largest Loss: {format_money(report.largest_loss)}")
+    log(f"    Best Symbol: {report.best_symbol} ({format_money(report.best_symbol_net)})")
+    log(f"    Worst Symbol: {report.worst_symbol} ({format_money(report.worst_symbol_net)})")
+    log(f"    Cumulative realized P&L: {format_money(report.cumulative_realized_pnl)}")
+    log(f"    Cumulative fees: {format_money(report.cumulative_fees)}")
+    log(f"    Cumulative funding: {format_money(report.cumulative_funding)}")
+    log(f"    Cumulative deposits: {format_money(report.cumulative_deposits)}")
+    log(f"    Cumulative withdrawals: {format_money(report.cumulative_withdrawals)}")
+    log(f"    Cumulative transfers: {format_money(report.cumulative_transfers)}")
 
 
 def summarize_tax_record_sample(records: list[dict[str, Any]]) -> None:
@@ -577,12 +695,11 @@ def main() -> None:
 
     try:
         report_date = report_date_from_env()
-        log("Requesting Bitunix settled history positions for reconciliation...")
-        positions_response = client.get_history_positions(limit=100)
-        persist_settled_position_ledger(positions_response)
+        sync_settled_position_ledger(client)
         summary = daily_summary(report_date)
         summarize_today(summary)
         summarize_reconciliation_diagnostics(summary)
+        summarize_accounting_reports(report_date)
         summarize_tax_filing_endpoint_probe(client, report_date)
     except Exception as exc:
         log(f"WARNING: Bitunix settled position reconciliation failed: {exc}")
