@@ -16,9 +16,11 @@ from bitunix_client import BitunixClient, extract_records
 from config import load_config
 from database import (
     DailySummary,
+    account_activity_records_for_day,
     clear_settled_position_ledger,
     daily_summary,
     decimal_value,
+    insert_account_activity_records,
     insert_new_trades,
     insert_settled_position_ledger,
     insert_tax_records,
@@ -38,6 +40,13 @@ DEFAULT_TAX_DATA_TYPE_CODES = (
     "PNL",
     "FUNDING_COST",
     "GURANTEED_SL_FEE",
+    "CONVERT",
+    "CONVERT_SMALL_BALANCE",
+    "FIAT_EXCHANGE",
+    "FIAT_DEPOSIT",
+    "FIAT_WITHDRAWAL",
+    "BANK_TRANSFER_BUY",
+    "CARD_DEPOSIT",
     "DEPOSIT",
     "WITHDRAWAL",
     "TRANSFER",
@@ -45,13 +54,36 @@ DEFAULT_TAX_DATA_TYPE_CODES = (
     "MAIN_SUB_ACCOUNT_TRANSFER",
     "TRANSFER_COPY_TRADING",
     "TRANSFER_BOT",
+    "CARD_TRANSFER_IN",
+    "CARD_TRANSFER_OUT",
+    "CFD_TRANSFER",
     "CONVERT_EXCHANGE",
     "REFERRAL_COMMISSION",
     "REFERRAL_CASHBACK",
     "GIFTS_REWARDS",
     "OTHER_REWARDS",
     "TRADING_BONUS",
+    "REWARD_TOKENS",
     "BONUS_REDEMPTION",
+    "FORTUNE_BONUS_WITHDRAWAL",
+    "FORTUNE_FUND_WITHDRAWAL",
+    "GIFT_FUND_WITHDRAWAL",
+    "COUPON_MARGIN_TRANSFER",
+    "CARD_PAYMENT",
+    "CARD_REFUND",
+    "CARD_REVERSAL",
+    "CARD_CASHBACK",
+    "CARD_FX_FEE",
+    "CARD_SMALL_VALUE_FEE",
+    "CARD_CREDIT",
+    "CARD_SETTLEMENT_ADVANCE",
+    "CARD_ADVANCE_REPAYMENT",
+    "CARD_REWARD",
+    "CARD_MANUAL_ADJUSTMENT_IN",
+    "CARD_MANUAL_ADJUSTMENT_OUT",
+    "CFD_SWAP_FEE",
+    "CFD_DIVIDEND",
+    "CFD_COMPENSATION",
 )
 
 
@@ -197,6 +229,11 @@ def tax_net_amount(record: dict[str, Any]) -> Decimal:
     outgoing = decimal_value(record.get("outgoingAmount"))
     fee = abs(decimal_value(record.get("feeAmount")))
     return incoming - outgoing - fee
+
+
+def account_activity_amount(value: Any, asset: Any) -> str:
+    normalized_asset = str(asset).strip() if asset not in (None, "", "-") else "-"
+    return f"{decimal_value(value)} {normalized_asset}"
 
 
 def tax_record_from_db_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -592,6 +629,55 @@ def summarize_tax_vs_existing_diagnostics(report_date: date, tax_records: list[d
     log(f"    tax transfers: {format_money(tax_totals['transfer'])}")
 
 
+def summarize_account_activity_diagnostic_import(
+    report_date: date,
+    storage_summary: dict[str, int],
+) -> None:
+    activity_records = account_activity_records_for_day(report_date)
+    category_totals: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    category_counts: dict[str, int] = defaultdict(int)
+    type_labels: set[str] = set()
+
+    for record in activity_records:
+        category = record["activity_category"]
+        category_counts[category] += 1
+        category_totals[category] += decimal_value(record["net_amount"])
+        type_labels.add(f"{record['type_id'] or '-'} / {record['label'] or '-'}")
+
+    log("  account activity diagnostic import:")
+    log("    source: Tax Filing records only; not promoted into the authoritative History Positions ledger")
+    log(f"    records returned by Tax API: {storage_summary['api_returned']}")
+    log(f"    account activity records identified: {storage_summary['derived_records']}")
+    log(f"    new activity records inserted: {storage_summary['inserted']}")
+    log(f"    existing activity records updated: {storage_summary['updated']}")
+    log(f"    activity duplicates skipped: {storage_summary['duplicates']}")
+    log(f"    total account activity records in database: {storage_summary['total']}")
+    log("    activity type labels for selected Central day:")
+    if not type_labels:
+        log("      none")
+    for label in sorted(type_labels):
+        log(f"      {label}")
+
+    log("    activity totals by category for selected Central day:")
+    if not category_counts:
+        log("      none")
+    for category in sorted(category_counts):
+        log(f"      {category}: count={category_counts[category]} net={category_totals[category]}")
+
+    log("    sample account activity records:")
+    if not activity_records:
+        log("      none")
+    for index, record in enumerate(activity_records[:10], start=1):
+        log(
+            f"      {index}. local={record['local_time']} utc={record['utc_time']} "
+            f"category={record['activity_category']} direction={record['direction']} "
+            f"type={record['type_id'] or '-'} label={record['label'] or '-'} "
+            f"account={record['account'] or '-'} amount={account_activity_amount(record['amount'], record['asset'])} "
+            f"fee={account_activity_amount(record['fee_amount'], record['fee_asset'])} "
+            f"net={record['net_amount']} tax_record_id={record['tax_record_id']}"
+        )
+
+
 def extract_tax_records(response: dict[str, Any]) -> list[dict[str, Any]]:
     data = response.get("data")
     if not isinstance(data, dict):
@@ -651,6 +737,8 @@ def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date
         log(f"    existing records updated: {storage_summary['updated']}")
         log(f"    duplicates skipped: {storage_summary['duplicates']}")
         log(f"    total tax records in database: {storage_summary['total']}")
+        activity_summary = insert_account_activity_records(records, body["startTime"], body["endTime"])
+        summarize_account_activity_diagnostic_import(report_date, activity_summary)
         summarize_tax_record_sample(records)
         summarize_tax_category_coverage(records)
         persisted_day_records = [tax_record_from_db_row(row) for row in tax_records_for_day(report_date)]
