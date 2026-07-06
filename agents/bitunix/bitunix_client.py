@@ -34,13 +34,18 @@ class BitunixClient:
             return ""
         return json.dumps(body, separators=(",", ":"), ensure_ascii=False)
 
-    def _signed_headers(self, params: dict[str, Any] | None = None, body: dict[str, Any] | None = None) -> dict[str, str]:
+    def _signed_headers(
+        self,
+        params: dict[str, Any] | None = None,
+        body: dict[str, Any] | None = None,
+        body_string: str | None = None,
+    ) -> dict[str, str]:
         nonce = uuid.uuid4().hex
         timestamp = str(int(time.time() * 1000))
         query_string = self._build_query_string_for_signature(params or {})
-        body_string = self._build_body_string_for_signature(body)
+        body_for_signature = body_string if body_string is not None else self._build_body_string_for_signature(body)
 
-        digest_input = nonce + timestamp + self.config.api_key + query_string + body_string
+        digest_input = nonce + timestamp + self.config.api_key + query_string + body_for_signature
         digest = self._sha256_hex(digest_input)
         sign = self._sha256_hex(digest + self.config.secret_key)
 
@@ -72,10 +77,11 @@ class BitunixClient:
         body: dict[str, Any],
         base_url: str | None = None,
     ) -> dict[str, Any]:
+        body_string = self._build_body_string_for_signature(body)
         response = self.session.post(
             self._url(path, base_url),
-            json=body,
-            headers=self._signed_headers(body=body),
+            data=body_string,
+            headers=self._signed_headers(body_string=body_string),
             timeout=20,
         )
 
