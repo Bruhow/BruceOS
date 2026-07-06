@@ -34,4 +34,21 @@ Run the Bitunix agent:
 borun
 ```
 
+Send the concise Telegram partner report once:
+
+```bash
+botrun
+```
+
 The Bitunix agent stores trade history in `runtime/data/bitunix.db`.
+
+## Telegram Partner Report
+
+Add these values to `agents/bitunix/.env` or the shell environment:
+
+```bash
+TELEGRAM_BOT_TOKEN=your_bot_token
+TELEGRAM_CHAT_ID=your_chat_id
+```
+
+The one-shot `botrun` command sends Today, Yesterday, 7 Days, and 30 Days partner-settlement numbers. Withdrawals are shown as unavailable until Bitunix Tax/account activity access is resolved.

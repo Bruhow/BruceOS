@@ -17,13 +17,13 @@ Bitunix API
 History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Tax/account activity records are stored and inspected as a possible richer account-flow source, but they are not authoritative yet. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`.
 
 ## Active Issue
-Issue #11: diagnose Bitunix Spot Tax Filing `OPEN_API_KEY_NO_AUTHORITY`.
+Issue #12: build the concise Telegram partner-settlement report.
 
 Scope:
-- Use official Bitunix Futures docs, Spot docs, and `BitunixOfficial/open-api`.
-- Add safe diagnostics for Spot/Tax credential family, endpoint host/path, signing mode, response code/message, and a simple private Spot account authority probe.
-- Do not change accounting rules in this issue.
-- Do not build Telegram in this issue.
+- Send a short one-shot Telegram partner report for Today, Yesterday, Last 7 Days, and Last 30 Days.
+- Use existing accounting period logic and do not change accounting rules.
+- Show withdrawals as unavailable until account activity access is resolved.
+- Do not work on Tax endpoint access or dashboards in this issue.
 
 ## Completed Milestones
 - BruceOS repository foundation and shell commands.
@@ -43,6 +43,8 @@ Scope:
 - Tax endpoint POST signing aligned so the signed compact JSON body is the exact body sent.
 - Official Bitunix accounting endpoint map documented in `BITUNIX_ACCOUNTING_MODEL.md`.
 - GitHub Issue #11 created for Spot Tax authority diagnostics.
+- Safe Spot/Tax authority diagnostics added for Issue #11.
+- One-shot Telegram partner-settlement report for Issue #12.
 
 ## Next Three Priorities
 1. Run live `borun` validation with real Bitunix credentials and known mobile-app account activity records.
@@ -50,7 +52,7 @@ Scope:
 3. Add a small durable test suite for importer pagination, duplicate protection, ledger math, and report periods.
 
 ## Deferred Items
-- Telegram reporting.
+- Scheduled Telegram reporting.
 - Web dashboard.
 - Multi-exchange support.
 - Large project-management documentation set.
