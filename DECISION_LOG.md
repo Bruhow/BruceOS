@@ -36,3 +36,8 @@ Why: The project is moving quickly and does not need heavy process overhead. A s
 Decision: Use `ROADMAP.md` and `DECISION_LOG.md` as the only project-management documents for now.
 
 Why: These two files cover priorities and major decisions without creating five separate documents to maintain.
+
+## Document The Bitunix Accounting Model Before Promotion
+Decision: Keep the Bitunix endpoint map in `BITUNIX_ACCOUNTING_MODEL.md` and require live validation before promoting Tax/account activity rows into the authoritative ledger.
+
+Why: Official Futures docs support History Positions for settled realized P&L, fees, and funding. Official Spot Tax docs expose deposits, withdrawals, transfers, and account activity categories, but those rows still need to be reconciled against Bruce's real mobile-app account activity before they drive reporting.

@@ -14,16 +14,16 @@ Bitunix API
   -> Reporting
 ```
 
-History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Tax endpoint records are stored and inspected as a possible richer account-flow source, but they are not authoritative yet.
+History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Tax/account activity records are stored and inspected as a possible richer account-flow source, but they are not authoritative yet. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`.
 
 ## Active Issue
-Issue #7: simplify project management documentation.
+Issue #10: map the Bitunix accounting model from official sources.
 
 Scope:
-- Keep project management lightweight.
-- Maintain `ROADMAP.md`.
-- Add `DECISION_LOG.md`.
-- Do not add new Bitunix features in this issue.
+- Use official Bitunix Futures docs, Spot docs, and `BitunixOfficial/open-api`.
+- Identify the right endpoints for history positions, deposits, withdrawals, transfers, tax/account activity, and related balance movement.
+- Document findings only.
+- Do not build Telegram in this issue.
 
 ## Completed Milestones
 - BruceOS repository foundation and shell commands.
@@ -39,10 +39,13 @@ Scope:
 - Paginated and incremental History Positions synchronization.
 - Accounting reports for Today, Yesterday, Last 7 Days, Last 30 Days, Month-to-Date, Year-to-Date, and Lifetime.
 - Lightweight roadmap and decision log.
+- Diagnostic account activity import table derived from Tax Filing records.
+- Tax endpoint POST signing aligned so the signed compact JSON body is the exact body sent.
+- Official Bitunix accounting endpoint map documented in `BITUNIX_ACCOUNTING_MODEL.md`.
 
 ## Next Three Priorities
-1. Run live validation of the accounting engine with real Bitunix credentials and known manual account records.
-2. Decide whether Tax/account-flow records should be promoted for deposits, withdrawals, transfers, account adjustments, bonuses, or rebates.
+1. Run live `borun` validation with real Bitunix credentials and known mobile-app account activity records.
+2. Decide whether Tax/account activity records should be promoted for deposits, withdrawals, transfers, account adjustments, bonuses, or rebates.
 3. Add a small durable test suite for importer pagination, duplicate protection, ledger math, and report periods.
 
 ## Deferred Items
@@ -59,6 +62,7 @@ Scope:
 - Which source should become authoritative for deposits, withdrawals, transfers, bonuses, rebates, and adjustments?
 - How should starting balance be anchored once a complete account-flow source is proven?
 - What exact daily report format should Telegram send once the backend is trusted?
+- Do any private or undocumented Bitunix account-flow endpoints exist beyond the official Futures docs, Spot Tax docs, and GitHub demo repo?
 
 ## Known Bugs / Technical Debt
 - Live Bitunix validation still depends on Bruce's credentialed environment.
