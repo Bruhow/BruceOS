@@ -10,6 +10,9 @@ import requests
 from config import BitunixConfig
 
 
+SIGNING_MODE = "bitunix-rest-v1 double-sha256 sorted-key-value query compact-json body"
+
+
 class BitunixClient:
     def __init__(self, config: BitunixConfig) -> None:
         self.config = config
@@ -71,6 +74,34 @@ class BitunixClient:
         response.raise_for_status()
         return response.json()
 
+    def probe_private_get(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        base_url: str | None = None,
+    ) -> dict[str, Any]:
+        response = self.session.get(
+            self._url(path, base_url),
+            params=params or {},
+            headers=self._signed_headers(params=params or {}),
+            timeout=20,
+        )
+
+        try:
+            payload: Any = response.json()
+        except ValueError:
+            payload = {"raw_text": response.text[:500]}
+
+        return {
+            "method": "GET",
+            "base_url": base_url or self.config.base_url,
+            "path": path,
+            "http_status": response.status_code,
+            "ok": response.ok,
+            "signing_mode": SIGNING_MODE,
+            "response": payload,
+        }
+
     def probe_private_post(
         self,
         path: str,
@@ -96,6 +127,8 @@ class BitunixClient:
             "path": path,
             "http_status": response.status_code,
             "ok": response.ok,
+            "signing_mode": SIGNING_MODE,
+            "body_serialization": "compact-json-string",
             "response": payload,
         }
 

@@ -13,7 +13,7 @@ if str(BRUCEOS_ROOT) not in sys.path:
 
 from accounting import AccountingReport, build_accounting_reports
 from bitunix_client import BitunixClient, extract_records
-from config import load_config
+from config import BitunixConfig, load_config, load_tax_config
 from database import (
     DailySummary,
     account_activity_records_for_day,
@@ -36,6 +36,7 @@ from core.time_utils import local_day_bounds_ms, milliseconds_to_local, millisec
 
 BITUNIX_TAX_BASE_URL = "https://openapi.bitunix.com"
 BITUNIX_TAX_FILING_PATH = "/api/spot/v1/tax/filing/page"
+BITUNIX_SPOT_ACCOUNT_PATH = "/api/spot/v1/user/account"
 DEFAULT_TAX_DATA_TYPE_CODES = (
     "PNL",
     "FUNDING_COST",
@@ -165,7 +166,15 @@ def history_max_pages_from_env() -> int:
 
 
 def tax_base_url_from_env() -> str:
-    return os.getenv("BITUNIX_TAX_BASE_URL", "").strip() or BITUNIX_TAX_BASE_URL
+    return (
+        os.getenv("BITUNIX_TAX_BASE_URL", "").strip()
+        or os.getenv("BITUNIX_SPOT_BASE_URL", "").strip()
+        or BITUNIX_TAX_BASE_URL
+    )
+
+
+def tax_diagnostics_enabled() -> bool:
+    return os.getenv("BITUNIX_TAX_AUTH_DIAGNOSTICS", "").strip().lower() not in ("0", "false", "no", "off")
 
 
 def tax_data_type_codes_from_env() -> list[str]:
@@ -194,6 +203,48 @@ def iso8601_utc_from_ms(milliseconds: int) -> str:
         .isoformat()
         .replace("+00:00", "Z")
     )
+
+
+def safe_source_name(value: str) -> str:
+    return value or "missing"
+
+
+def summarize_credential_context(futures_config: BitunixConfig, tax_config: BitunixConfig) -> None:
+    log("Bitunix credential context:")
+    log(
+        f"  futures/account key: {futures_config.masked_api_key} "
+        f"source={safe_source_name(futures_config.api_key_source)} "
+        f"family={futures_config.credential_family}"
+    )
+    log(
+        f"  spot/tax key: {tax_config.masked_api_key} "
+        f"source={safe_source_name(tax_config.api_key_source)} "
+        f"family={tax_config.credential_family}"
+    )
+    log(f"  futures base URL: {futures_config.base_url}")
+    log(f"  spot/tax base URL: {tax_config.base_url}")
+    if tax_config.api_key == futures_config.api_key:
+        log("  spot/tax credential selection: using same API key as futures/account client")
+    else:
+        log("  spot/tax credential selection: using separate Spot/Tax API key")
+
+
+def log_probe_response(prefix: str, probe: dict[str, Any]) -> None:
+    response = probe.get("response")
+    log(f"  {prefix} HTTP status: {probe.get('http_status')}")
+    log(f"  {prefix} signing mode: {probe.get('signing_mode', '-')}")
+    if not isinstance(response, dict):
+        log(f"  {prefix} response type: {type(response).__name__}")
+        return
+
+    code = response.get("code", "-")
+    msg = response.get("msg", "")
+    log(f"  {prefix} Bitunix response: {code} {msg}".strip())
+    data = response.get("data")
+    if isinstance(data, dict):
+        log(f"  {prefix} data keys: " + ", ".join(sorted(data.keys())))
+    elif isinstance(data, list):
+        log(f"  {prefix} data rows: {len(data)}")
 
 
 def tax_field(record: dict[str, Any], key: str, default: str = "-") -> str:
@@ -688,6 +739,21 @@ def extract_tax_records(response: dict[str, Any]) -> list[dict[str, Any]]:
     return [record for record in records if isinstance(record, dict)]
 
 
+def summarize_spot_account_authority_probe(client: BitunixClient, base_url: str) -> None:
+    log("Spot private account authority probe (diagnostic only):")
+    log(f"  endpoint: GET {base_url}{BITUNIX_SPOT_ACCOUNT_PATH}")
+    log("  docs: official Bitunix Spot User Interface")
+    log("  request params excluding secrets: {}")
+
+    try:
+        probe = client.probe_private_get(BITUNIX_SPOT_ACCOUNT_PATH, base_url=base_url)
+    except Exception as exc:
+        log(f"  probe failed before response: {exc}")
+        return
+
+    log_probe_response("spot account", probe)
+
+
 def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date) -> None:
     start_ms, end_ms = local_day_bounds_ms(report_date)
     data_type_codes = tax_data_type_codes_from_env()
@@ -698,11 +764,12 @@ def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date
         "page": 1,
         "pageSize": tax_page_size_from_env(),
     }
-    base_url = tax_base_url_from_env()
+    base_url = client.config.base_url or tax_base_url_from_env()
 
     log("Tax/account activity endpoint probe (diagnostic only):")
     log(f"  endpoint: POST {base_url}{BITUNIX_TAX_FILING_PATH}")
     log("  docs: official Bitunix Spot Tax Filing Interface")
+    log("  account context: Tax docs say records are for the main account and subaccounts associated with the current API key")
     log("  request body excluding secrets: " + json.dumps(body, sort_keys=True, separators=(",", ":")))
 
     try:
@@ -713,6 +780,8 @@ def summarize_tax_filing_endpoint_probe(client: BitunixClient, report_date: date
 
     response = probe.get("response")
     log(f"  HTTP status: {probe.get('http_status')}")
+    log(f"  signing mode: {probe.get('signing_mode', '-')}")
+    log(f"  body serialization: {probe.get('body_serialization', '-')}")
     if not isinstance(response, dict):
         log(f"  response type: {type(response).__name__}")
         return
@@ -753,9 +822,11 @@ def main() -> None:
     log("BruceOS - Bitunix Agent starting")
 
     config = load_config()
+    tax_config = load_tax_config(config)
     log(f"API key: {config.masked_api_key}")
     log(f"Base URL: {config.base_url}")
     log(f"Margin coin: {config.margin_coin}")
+    summarize_credential_context(config, tax_config)
 
     if not config.is_configured:
         log("ERROR: Bitunix API credentials are missing from agents/bitunix/.env")
@@ -763,6 +834,7 @@ def main() -> None:
         return
 
     client = BitunixClient(config)
+    tax_client = BitunixClient(tax_config)
 
     try:
         log("Connecting to Bitunix futures account endpoint...")
@@ -788,7 +860,9 @@ def main() -> None:
         summarize_today(summary)
         summarize_reconciliation_diagnostics(summary)
         summarize_accounting_reports(report_date)
-        summarize_tax_filing_endpoint_probe(client, report_date)
+        if tax_diagnostics_enabled():
+            summarize_spot_account_authority_probe(tax_client, tax_config.base_url)
+        summarize_tax_filing_endpoint_probe(tax_client, report_date)
     except Exception as exc:
         log(f"WARNING: Bitunix settled position reconciliation failed: {exc}")
 

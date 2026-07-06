@@ -23,11 +23,16 @@ def load_env_file(path: Path = ENV_PATH) -> None:
 
 
 def first_env(*names: str) -> str:
+    value, _ = first_env_with_name(*names)
+    return value
+
+
+def first_env_with_name(*names: str) -> tuple[str, str]:
     for name in names:
         value = os.getenv(name)
         if value:
-            return value
-    return ""
+            return value, name
+    return "", ""
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,8 @@ class BitunixConfig:
     secret_key: str
     base_url: str = "https://fapi.bitunix.com"
     margin_coin: str = "USDT"
+    api_key_source: str = ""
+    secret_key_source: str = ""
 
     @property
     def is_configured(self) -> bool:
@@ -49,12 +56,59 @@ class BitunixConfig:
             return "****"
         return f"{self.api_key[:4]}...{self.api_key[-4:]}"
 
+    @property
+    def credential_family(self) -> str:
+        source = self.api_key_source.upper()
+        if "SPOT" in source:
+            return "spot-specific"
+        if "TAX" in source:
+            return "tax-specific"
+        if source in ("BITUNIX_API_KEY", "API_KEY"):
+            return "shared/default"
+        return "unknown"
+
 
 def load_config() -> BitunixConfig:
     load_env_file()
+    api_key, api_key_source = first_env_with_name("BITUNIX_API_KEY", "API_KEY")
+    secret_key, secret_key_source = first_env_with_name(
+        "BITUNIX_SECRET_KEY",
+        "BITUNIX_API_SECRET",
+        "API_SECRET",
+        "SECRET_KEY",
+    )
     return BitunixConfig(
-        api_key=first_env("BITUNIX_API_KEY", "API_KEY"),
-        secret_key=first_env("BITUNIX_SECRET_KEY", "BITUNIX_API_SECRET", "API_SECRET", "SECRET_KEY"),
+        api_key=api_key,
+        secret_key=secret_key,
         base_url=first_env("BITUNIX_BASE_URL") or "https://fapi.bitunix.com",
         margin_coin=first_env("BITUNIX_MARGIN_COIN") or "USDT",
+        api_key_source=api_key_source,
+        secret_key_source=secret_key_source,
+    )
+
+
+def load_tax_config(fallback: BitunixConfig) -> BitunixConfig:
+    api_key, api_key_source = first_env_with_name(
+        "BITUNIX_TAX_API_KEY",
+        "BITUNIX_SPOT_API_KEY",
+        "BITUNIX_API_KEY",
+        "API_KEY",
+    )
+    secret_key, secret_key_source = first_env_with_name(
+        "BITUNIX_TAX_SECRET_KEY",
+        "BITUNIX_TAX_API_SECRET",
+        "BITUNIX_SPOT_SECRET_KEY",
+        "BITUNIX_SPOT_API_SECRET",
+        "BITUNIX_SECRET_KEY",
+        "BITUNIX_API_SECRET",
+        "API_SECRET",
+        "SECRET_KEY",
+    )
+    return BitunixConfig(
+        api_key=api_key or fallback.api_key,
+        secret_key=secret_key or fallback.secret_key,
+        base_url=first_env("BITUNIX_TAX_BASE_URL", "BITUNIX_SPOT_BASE_URL") or "https://openapi.bitunix.com",
+        margin_coin=fallback.margin_coin,
+        api_key_source=api_key_source or fallback.api_key_source,
+        secret_key_source=secret_key_source or fallback.secret_key_source,
     )

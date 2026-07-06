@@ -17,12 +17,12 @@ Bitunix API
 History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Tax/account activity records are stored and inspected as a possible richer account-flow source, but they are not authoritative yet. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`.
 
 ## Active Issue
-Issue #10: map the Bitunix accounting model from official sources.
+Issue #11: diagnose Bitunix Spot Tax Filing `OPEN_API_KEY_NO_AUTHORITY`.
 
 Scope:
 - Use official Bitunix Futures docs, Spot docs, and `BitunixOfficial/open-api`.
-- Identify the right endpoints for history positions, deposits, withdrawals, transfers, tax/account activity, and related balance movement.
-- Document findings only.
+- Add safe diagnostics for Spot/Tax credential family, endpoint host/path, signing mode, response code/message, and a simple private Spot account authority probe.
+- Do not change accounting rules in this issue.
 - Do not build Telegram in this issue.
 
 ## Completed Milestones
@@ -42,6 +42,7 @@ Scope:
 - Diagnostic account activity import table derived from Tax Filing records.
 - Tax endpoint POST signing aligned so the signed compact JSON body is the exact body sent.
 - Official Bitunix accounting endpoint map documented in `BITUNIX_ACCOUNTING_MODEL.md`.
+- GitHub Issue #11 created for Spot Tax authority diagnostics.
 
 ## Next Three Priorities
 1. Run live `borun` validation with real Bitunix credentials and known mobile-app account activity records.

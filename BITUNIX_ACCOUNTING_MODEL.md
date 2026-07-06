@@ -50,6 +50,7 @@ Spot Tax Filing
 | Trading fees tied to settled futures positions | `GET https://fapi.bitunix.com/api/v1/futures/position/get_history_positions` | Authoritative for now | Official docs describe `fee` as deducted transaction fees during the position. BruceOS stores fees as negative ledger movement. |
 | Funding tied to settled futures positions | `GET https://fapi.bitunix.com/api/v1/futures/position/get_history_positions` | Authoritative for now | Official docs describe `funding` as total funding fee during the position. Preserve Bitunix's sign. |
 | Trade fills / execution diagnostics | `GET https://fapi.bitunix.com/api/v1/futures/trade/get_history_trades` | Diagnostic only | Useful for investigating fills, but not enough for settled accounting. |
+| Spot API authority check | `GET https://openapi.bitunix.com/api/spot/v1/user/account` | Diagnostic auth probe | Official Spot User docs call this "Checking account balance". BruceOS uses it to test whether the selected key can call a simple private Spot endpoint. |
 | Deposits | `POST https://openapi.bitunix.com/api/spot/v1/tax/filing/page` | Candidate diagnostic source | Spot Tax type codes include `DEPOSIT`, `FIAT_DEPOSIT`, and `CARD_DEPOSIT`. Needs live comparison. |
 | Withdrawals | `POST https://openapi.bitunix.com/api/spot/v1/tax/filing/page` | Candidate diagnostic source | Spot Tax type codes include `WITHDRAWAL`, `FIAT_WITHDRAWAL`, `FORTUNE_BONUS_WITHDRAWAL`, `FORTUNE_FUND_WITHDRAWAL`, and `GIFT_FUND_WITHDRAWAL`. Needs live comparison. |
 | Transfers | `POST https://openapi.bitunix.com/api/spot/v1/tax/filing/page` | Candidate diagnostic source | Spot Tax type codes include `TRANSFER`, `INTERNAL_TRANSFER`, `MAIN_SUB_ACCOUNT_TRANSFER`, `TRANSFER_COPY_TRADING`, `TRANSFER_BOT`, `CARD_TRANSFER_IN`, `CARD_TRANSFER_OUT`, `CFD_TRANSFER`, and `COUPON_MARGIN_TRANSFER`. Needs live comparison. |
@@ -114,6 +115,16 @@ The response fields relevant to accounting are:
 
 This endpoint is the best discovered candidate for the mobile-app account activity Bruce is looking for, including deposits, withdrawals, transfers, conversions, card movements, rewards, and fee-like movement categories.
 
+The official Spot User docs also expose private signed account/activity endpoints useful for authority diagnostics:
+
+- `GET /api/spot/v1/user/account`
+- `GET /api/spot/v1/user/info`
+- `POST /api/spot/v1/withdraw_transfer/page`
+- `POST /api/spot/v1/deposit/page`
+- `POST /api/spot/v1/funds_transfer`
+
+BruceOS currently uses only `GET /api/spot/v1/user/account` as a safe read-only probe to determine whether the selected API key has Spot/private account authority.
+
 ### Official GitHub Demo Repo
 
 Repository: `https://github.com/BitunixOfficial/open-api`
@@ -151,6 +162,15 @@ sign = SHA256(digest + secret_key)
 ```
 
 For POST requests, the exact JSON body string used for signing must be the exact JSON body sent over the wire. BruceOS should keep using compact JSON for Tax Filing POST probes.
+
+BruceOS supports optional Spot/Tax-specific credential variables for diagnostics:
+
+- `BITUNIX_TAX_API_KEY`
+- `BITUNIX_TAX_SECRET_KEY`
+- `BITUNIX_SPOT_API_KEY`
+- `BITUNIX_SPOT_SECRET_KEY`
+
+If these are absent, BruceOS falls back to the default shared Bitunix key variables. Logs must show only masked keys and source variable names, never secrets.
 
 ## Ledger Interpretation Rules
 
