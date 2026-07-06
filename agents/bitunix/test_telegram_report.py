@@ -13,7 +13,7 @@ for path in (BRUCEOS_ROOT, BITUNIX_DIR):
 sys.modules.setdefault("requests", types.SimpleNamespace(post=lambda *args, **kwargs: None))
 
 from accounting import AccountingReport
-from telegram_report import format_partner_report, partner_line_from_report
+from telegram_report import format_pnl_report, pnl_line_from_report
 
 
 def sample_report(name: str, realized_pnl: str) -> AccountingReport:
@@ -48,33 +48,36 @@ def sample_report(name: str, realized_pnl: str) -> AccountingReport:
     )
 
 
-def test_partner_report_format() -> None:
-    today = partner_line_from_report(sample_report("Today", "205"))
-    yesterday = partner_line_from_report(sample_report("Yesterday", "-50"))
-    message = format_partner_report([today, yesterday], timestamp="2026-07-06 3:00 PM CT")
+def test_pnl_report_format() -> None:
+    today = pnl_line_from_report(sample_report("Today", "205"))
+    yesterday = pnl_line_from_report(sample_report("Yesterday", "-50"))
+    message = format_pnl_report([today, yesterday], timestamp="Updated 3:00 PM CT")
 
-    assert "BruceOS Partner Report" in message
-    assert "2026-07-06 3:00 PM CT" in message
+    assert "BruceOS P&L Report" in message
+    assert "Updated 3:00 PM CT" in message
     assert "Today\nOpen: $1,000.00\nP/L: $200.00" in message
-    assert "50% Share: $100.00" in message
     assert "Withdrawn: unavailable" in message
-    assert "Difference: unavailable" in message
+    assert "Net After Withdrawals: unavailable" in message
     assert "Yesterday\nOpen: $1,000.00\nP/L: -$55.00" in message
-    assert "Withdrawals unavailable until Bitunix Tax/account activity access is resolved." in message
+    assert "50% Share" not in message
+    assert "Difference" not in message
+    assert "Partner Share" not in message
+    assert "Still Owed" not in message
+    assert "Withdrawals unavailable until Bitunix account activity access is resolved." in message
 
 
-def test_partner_report_with_available_withdrawal() -> None:
+def test_pnl_report_with_available_withdrawal() -> None:
     report = sample_report("Today", "205")
     report = replace(report, withdrawals=Decimal("80"))
-    line = partner_line_from_report(report, include_withdrawals=True)
-    message = format_partner_report([line], timestamp="2026-07-06 3:00 PM CT")
+    line = pnl_line_from_report(report, include_withdrawals=True)
+    message = format_pnl_report([line], timestamp="Updated 3:00 PM CT")
 
     assert "Withdrawn: $80.00" in message
-    assert "Difference: $20.00" in message
+    assert "Net After Withdrawals: $120.00" in message
     assert "Withdrawals unavailable" not in message
 
 
 if __name__ == "__main__":
-    test_partner_report_format()
-    test_partner_report_with_available_withdrawal()
+    test_pnl_report_format()
+    test_pnl_report_with_available_withdrawal()
     print("telegram report formatting tests passed")

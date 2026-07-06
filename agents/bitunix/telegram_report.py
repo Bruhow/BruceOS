@@ -23,17 +23,16 @@ from core.time_utils import DEFAULT_LOCAL_TIMEZONE, today_local
 
 
 TELEGRAM_API_BASE = "https://api.telegram.org"
-PARTNER_PERIOD_NAMES = ("Today", "Yesterday", "Last 7 Days", "Last 30 Days")
+REPORT_PERIOD_NAMES = ("Today", "Yesterday", "Last 7 Days", "Last 30 Days")
 
 
 @dataclass(frozen=True)
-class PartnerReportLine:
+class PnlReportLine:
     name: str
     opening_balance: Decimal
     profit_loss: Decimal
     withdrawn: Decimal | None
-    share: Decimal
-    difference: Decimal | None
+    net_after_withdrawals: Decimal | None
 
 
 def env_value(name: str) -> str:
@@ -48,49 +47,42 @@ def telegram_chat_id() -> str:
     return env_value("TELEGRAM_CHAT_ID")
 
 
-def partner_profit_loss(report: AccountingReport) -> Decimal:
+def report_profit_loss(report: AccountingReport) -> Decimal:
     return report.realized_pnl + report.funding - report.fees
-
-
-def partner_share(profit_loss: Decimal) -> Decimal:
-    if profit_loss <= 0:
-        return Decimal("0")
-    return profit_loss * Decimal("0.5")
 
 
 def withdrawals_available() -> bool:
     return env_value("BRUCEOS_WITHDRAWALS_AVAILABLE").lower() in ("1", "true", "yes", "y", "on")
 
 
-def partner_line_from_report(report: AccountingReport, include_withdrawals: bool = False) -> PartnerReportLine:
-    profit_loss = partner_profit_loss(report)
-    share = partner_share(profit_loss)
+def pnl_line_from_report(report: AccountingReport, include_withdrawals: bool = False) -> PnlReportLine:
+    profit_loss = report_profit_loss(report)
     withdrawn = report.withdrawals if include_withdrawals else None
-    difference = share - withdrawn if withdrawn is not None else None
-    return PartnerReportLine(
+    net_after_withdrawals = profit_loss - withdrawn if withdrawn is not None else None
+    return PnlReportLine(
         name=report.name,
         opening_balance=report.starting_balance,
         profit_loss=profit_loss,
         withdrawn=withdrawn,
-        share=share,
-        difference=difference,
+        net_after_withdrawals=net_after_withdrawals,
     )
 
 
-def build_partner_report_lines(reference_date: Any = None) -> list[PartnerReportLine]:
+def build_pnl_report_lines(reference_date: Any = None) -> list[PnlReportLine]:
     reports = build_accounting_reports(reference_date or today_local())
     report_by_name = {report.name: report for report in reports}
     include_withdrawals = withdrawals_available()
     return [
-        partner_line_from_report(report_by_name[name], include_withdrawals)
-        for name in PARTNER_PERIOD_NAMES
+        pnl_line_from_report(report_by_name[name], include_withdrawals)
+        for name in REPORT_PERIOD_NAMES
         if name in report_by_name
     ]
 
 
 def report_timestamp() -> str:
     local_dt = datetime.now(ZoneInfo(DEFAULT_LOCAL_TIMEZONE))
-    return local_dt.strftime("%Y-%m-%d %-I:%M %p CT") if os.name != "nt" else local_dt.strftime("%Y-%m-%d %#I:%M %p CT")
+    time_format = "%-I:%M %p CT" if os.name != "nt" else "%#I:%M %p CT"
+    return f"Updated {local_dt.strftime(time_format)}"
 
 
 def period_display_name(name: str) -> str:
@@ -105,13 +97,13 @@ def format_withdrawn(value: Decimal | None) -> str:
     return "unavailable" if value is None else format_money(value)
 
 
-def format_difference(value: Decimal | None) -> str:
+def format_net_after_withdrawals(value: Decimal | None) -> str:
     return "unavailable" if value is None else format_money(value)
 
 
-def format_partner_report(lines: list[PartnerReportLine], timestamp: str | None = None) -> str:
+def format_pnl_report(lines: list[PnlReportLine], timestamp: str | None = None) -> str:
     parts = [
-        "BruceOS Partner Report",
+        "BruceOS P&L Report",
         timestamp or report_timestamp(),
     ]
 
@@ -124,8 +116,7 @@ def format_partner_report(lines: list[PartnerReportLine], timestamp: str | None 
                 f"Open: {format_money(line.opening_balance)}",
                 f"P/L: {format_money(line.profit_loss)}",
                 f"Withdrawn: {format_withdrawn(line.withdrawn)}",
-                f"50% Share: {format_money(line.share)}",
-                f"Difference: {format_difference(line.difference)}",
+                f"Net After Withdrawals: {format_net_after_withdrawals(line.net_after_withdrawals)}",
             ]
         )
 
@@ -133,7 +124,7 @@ def format_partner_report(lines: list[PartnerReportLine], timestamp: str | None 
         parts.extend(
             [
                 "",
-                "Withdrawals unavailable until Bitunix Tax/account activity access is resolved.",
+                "Withdrawals unavailable until Bitunix account activity access is resolved.",
             ]
         )
 
@@ -163,7 +154,7 @@ def main() -> None:
     load_env_file()
     token = telegram_bot_token()
     chat_id = telegram_chat_id()
-    message = format_partner_report(build_partner_report_lines())
+    message = format_pnl_report(build_pnl_report_lines())
 
     if not token or not chat_id:
         log("ERROR: Telegram credentials are missing.")
@@ -173,7 +164,7 @@ def main() -> None:
         return
 
     send_telegram_message(token, chat_id, message)
-    log("Telegram partner report sent.")
+    log("Telegram P&L report sent.")
 
 
 if __name__ == "__main__":

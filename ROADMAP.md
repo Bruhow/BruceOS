@@ -17,10 +17,10 @@ Bitunix API
 History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Tax/account activity records are stored and inspected as a possible richer account-flow source, but they are not authoritative yet. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`.
 
 ## Active Issue
-Issue #12: build the concise Telegram partner-settlement report.
+Issue #13: simplify the Telegram P&L report format.
 
 Scope:
-- Send a short one-shot Telegram partner report for Today, Yesterday, Last 7 Days, and Last 30 Days.
+- Send a short one-shot Telegram P&L report for Today, Yesterday, Last 7 Days, and Last 30 Days.
 - Use existing accounting period logic and do not change accounting rules.
 - Show withdrawals as unavailable until account activity access is resolved.
 - Do not work on Tax endpoint access or dashboards in this issue.
@@ -45,6 +45,7 @@ Scope:
 - GitHub Issue #11 created for Spot Tax authority diagnostics.
 - Safe Spot/Tax authority diagnostics added for Issue #11.
 - One-shot Telegram partner-settlement report for Issue #12.
+- Simplified Telegram P&L report format for Issue #13.
 
 ## Next Three Priorities
 1. Run live `borun` validation with real Bitunix credentials and known mobile-app account activity records.
