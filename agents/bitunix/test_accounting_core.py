@@ -1,9 +1,9 @@
 import os
 import sys
+import tempfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
 
 BITUNIX_DIR = Path(__file__).resolve().parent
@@ -13,7 +13,7 @@ for path in (BRUCEOS_ROOT, BITUNIX_DIR):
         sys.path.insert(0, str(path))
 
 import main as bitunix_main
-from accounting import build_accounting_report, build_standard_periods, ReportPeriod
+from accounting import ReportPeriod, build_accounting_report, build_standard_periods
 from core.time_utils import local_day_bounds_ms
 from database import connect, initialize_database, insert_settled_position_ledger
 
@@ -44,11 +44,7 @@ class FakeHistoryClient:
 
 
 def with_temp_db() -> Path:
-    temp_dir = TemporaryDirectory()
-    db_path = Path(temp_dir.name) / "bitunix-test.db"
-    # Keep the TemporaryDirectory alive for the life of the Path object used by the test.
-    setattr(db_path, "_temp_dir", temp_dir)  # type: ignore[attr-defined]
-    return db_path
+    return Path(tempfile.mkdtemp(prefix="bruceos-bitunix-test-")) / "bitunix-test.db"
 
 
 def ms_on_day(local_date: date, offset_ms: int) -> int:
@@ -105,11 +101,27 @@ def insert_ledger_row(
         connection.close()
 
 
-def test_history_position_pagination_stops_on_short_page() -> None:
+def set_history_env(limit: str, max_pages: str) -> tuple[str | None, str | None]:
     previous_limit = os.environ.get("BITUNIX_HISTORY_PAGE_LIMIT")
     previous_max_pages = os.environ.get("BITUNIX_HISTORY_MAX_PAGES")
-    os.environ["BITUNIX_HISTORY_PAGE_LIMIT"] = "2"
-    os.environ["BITUNIX_HISTORY_MAX_PAGES"] = "10"
+    os.environ["BITUNIX_HISTORY_PAGE_LIMIT"] = limit
+    os.environ["BITUNIX_HISTORY_MAX_PAGES"] = max_pages
+    return previous_limit, previous_max_pages
+
+
+def restore_history_env(previous_limit: str | None, previous_max_pages: str | None) -> None:
+    if previous_limit is None:
+        os.environ.pop("BITUNIX_HISTORY_PAGE_LIMIT", None)
+    else:
+        os.environ["BITUNIX_HISTORY_PAGE_LIMIT"] = previous_limit
+    if previous_max_pages is None:
+        os.environ.pop("BITUNIX_HISTORY_MAX_PAGES", None)
+    else:
+        os.environ["BITUNIX_HISTORY_MAX_PAGES"] = previous_max_pages
+
+
+def test_history_position_pagination_stops_on_short_page() -> None:
+    previous_limit, previous_max_pages = set_history_env("2", "10")
     try:
         client = FakeHistoryClient(
             [
@@ -119,14 +131,7 @@ def test_history_position_pagination_stops_on_short_page() -> None:
         )
         records = bitunix_main.fetch_all_history_positions(client, start_time=12345)  # type: ignore[arg-type]
     finally:
-        if previous_limit is None:
-            os.environ.pop("BITUNIX_HISTORY_PAGE_LIMIT", None)
-        else:
-            os.environ["BITUNIX_HISTORY_PAGE_LIMIT"] = previous_limit
-        if previous_max_pages is None:
-            os.environ.pop("BITUNIX_HISTORY_MAX_PAGES", None)
-        else:
-            os.environ["BITUNIX_HISTORY_MAX_PAGES"] = previous_max_pages
+        restore_history_env(previous_limit, previous_max_pages)
 
     assert [call["skip"] for call in client.calls] == [0, 2]
     assert all(call["limit"] == 2 for call in client.calls)
@@ -135,23 +140,13 @@ def test_history_position_pagination_stops_on_short_page() -> None:
 
 
 def test_history_position_pagination_stops_on_repeated_page() -> None:
-    previous_limit = os.environ.get("BITUNIX_HISTORY_PAGE_LIMIT")
-    previous_max_pages = os.environ.get("BITUNIX_HISTORY_MAX_PAGES")
-    os.environ["BITUNIX_HISTORY_PAGE_LIMIT"] = "2"
-    os.environ["BITUNIX_HISTORY_MAX_PAGES"] = "10"
+    previous_limit, previous_max_pages = set_history_env("2", "10")
     repeated = [position("p1", date(2026, 7, 5), "10"), position("p2", date(2026, 7, 5), "20")]
     try:
         client = FakeHistoryClient([repeated, repeated])
         records = bitunix_main.fetch_all_history_positions(client)  # type: ignore[arg-type]
     finally:
-        if previous_limit is None:
-            os.environ.pop("BITUNIX_HISTORY_PAGE_LIMIT", None)
-        else:
-            os.environ["BITUNIX_HISTORY_PAGE_LIMIT"] = previous_limit
-        if previous_max_pages is None:
-            os.environ.pop("BITUNIX_HISTORY_MAX_PAGES", None)
-        else:
-            os.environ["BITUNIX_HISTORY_MAX_PAGES"] = previous_max_pages
+        restore_history_env(previous_limit, previous_max_pages)
 
     assert [call["skip"] for call in client.calls] == [0, 2]
     assert [record["positionId"] for record in records] == ["p1", "p2"]
