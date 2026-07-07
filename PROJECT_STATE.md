@@ -4,38 +4,37 @@ Snapshot date: 2026-07-07
 
 ## Current Milestone
 
-Installation and first-run setup.
+Bitunix Futures field mapping.
 
 ## Current Issue
 
-GitHub Issue #20: Improve installation and first-run setup.
+GitHub Issue #22: Map Bitunix Futures fields from official docs.
 
 ## Latest Production Commit
 
-`15f3172` - Improve startup diagnostics.
+`797590e` - Improve first-run setup.
 
 ## Waiting On Bruce
 
-- Run live `borun` with Bitunix setup when ready.
-- Run `botrun` with Telegram setup when ready.
-- Provide observed Bitunix mobile account activity for a known America/Chicago day to validate deposits, withdrawals, and transfers.
-- Decide when account activity evidence is strong enough to promote into the authoritative ledger.
+- Add Telegram setup when ready.
+- Provide observed Bitunix mobile account activity for a known America/Chicago day if future account-flow validation requires comparison.
+- Decide whether to contact Bitunix support about Tax/account activity endpoint permissions.
 
 ## Waiting On Codex
 
-- Finish Issue #20 and comment with files changed, checks run, commit SHA, limitations, and next recommendation.
+- Finish Issue #22 and comment with files changed, sources reviewed, confirmed mapping, gaps, and next recommendation.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
 
 ## Known Blockers
 
-- Bitunix account activity access has returned `OPEN_API_KEY_NO_AUTHORITY` in prior diagnostics.
-- Deposits, withdrawals, transfers, bonuses, rebates, and adjustments are not yet authoritative.
+- Bitunix account activity access has returned `OPEN_API_KEY_NO_AUTHORITY` in live diagnostics.
+- Documented Futures endpoints reviewed so far do not expose historical deposits, withdrawals, transfers, rebates, bonuses, or adjustments.
 - Starting balance cannot be externally verified until account-flow records are trusted.
 
 ## Next Planned Issue
 
-Run live `borun` and `botrun` validation with Bruce's configured local environment.
+Investigate Bitunix Tax/account activity permission path or add optional live account snapshot storage.
 
 ## Current Production Capabilities
 
@@ -49,10 +48,12 @@ Run live `borun` and `botrun` validation with Bruce's configured local environme
 - One-command offline test runner.
 - Basic GitHub Actions CI workflow for offline tests.
 - Startup diagnostics.
-- First-run setup helper pending Issue #20 completion.
+- First-run setup helper.
+- Bitunix Futures field map pending Issue #22 completion.
 
 ## Current Technical Debt
 
-- Installation and first-run setup are still manual until Issue #20 is validated.
+- Telegram credentials are not yet configured in Bruce's local environment.
 - Withdrawals remain unavailable in Telegram reports.
-- Tax/account activity import remains diagnostic.
+- Tax/account activity import remains diagnostic and blocked by API authority.
+- Optional live account snapshot storage has not been added.
