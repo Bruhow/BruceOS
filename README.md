@@ -52,3 +52,12 @@ TELEGRAM_CHAT_ID=your_chat_id
 ```
 
 The one-shot `botrun` command sends Today, Yesterday, 7 Days, and 30 Days P&L numbers. Withdrawals are shown as unavailable until Bitunix account activity access is resolved.
+
+## Tests
+
+Run the checked-in offline tests from the repository root:
+
+```bash
+python agents/bitunix/test_accounting_core.py
+python agents/bitunix/test_telegram_report.py
+```
