@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import types
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -11,6 +12,15 @@ BRUCEOS_ROOT = Path(__file__).resolve().parents[2]
 for path in (BRUCEOS_ROOT, BITUNIX_DIR):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
+
+sys.modules.setdefault(
+    "requests",
+    types.SimpleNamespace(
+        Session=lambda: types.SimpleNamespace(get=lambda *args, **kwargs: None, post=lambda *args, **kwargs: None),
+        get=lambda *args, **kwargs: None,
+        post=lambda *args, **kwargs: None,
+    ),
+)
 
 import main as bitunix_main
 from accounting import ReportPeriod, build_accounting_report, build_standard_periods
