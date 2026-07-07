@@ -90,3 +90,5 @@ For troubleshooting, the current offline tests can still be run directly:
 python3 agents/bitunix/test_accounting_core.py
 python3 agents/bitunix/test_telegram_report.py
 ```
+
+GitHub Actions also runs the offline test suite on pushes to `main` and pull requests targeting `main`.
