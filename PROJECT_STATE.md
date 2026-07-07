@@ -12,7 +12,7 @@ GitHub Issue #22: Map Bitunix Futures fields from official docs.
 
 ## Latest Production Commit
 
-`797590e` - Improve first-run setup.
+`61dddf8` - Document Bitunix Futures field mapping.
 
 ## Waiting On Bruce
 
@@ -22,7 +22,7 @@ GitHub Issue #22: Map Bitunix Futures fields from official docs.
 
 ## Waiting On Codex
 
-- Finish Issue #22 and comment with files changed, sources reviewed, confirmed mapping, gaps, and next recommendation.
+- Audit and close Issue #22.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
 
@@ -49,7 +49,7 @@ Investigate Bitunix Tax/account activity permission path or add optional live ac
 - Basic GitHub Actions CI workflow for offline tests.
 - Startup diagnostics.
 - First-run setup helper.
-- Bitunix Futures field map pending Issue #22 completion.
+- Bitunix Futures field map.
 
 ## Current Technical Debt
 
