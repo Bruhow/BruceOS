@@ -40,6 +40,12 @@ Send the concise Telegram P&L report once:
 botrun
 ```
 
+Run offline tests:
+
+```bash
+botest
+```
+
 The Bitunix agent stores trade history in `runtime/data/bitunix.db`.
 
 ## Telegram P&L Report
@@ -66,7 +72,19 @@ Start here when resuming BruceOS development:
 
 ## Tests
 
-Run the checked-in offline tests from the repository root:
+Run all checked-in offline tests from the repository root:
+
+```bash
+python scripts/run_tests.py
+```
+
+After loading the shell command shortcuts, the same runner is available as:
+
+```bash
+botest
+```
+
+For troubleshooting, the current offline tests can still be run directly:
 
 ```bash
 python agents/bitunix/test_accounting_core.py
