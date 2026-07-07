@@ -27,17 +27,16 @@ History Positions remain the authoritative trading source. Trade fills remain di
 
 ## Active Issue
 
-Issue #16: build the BruceOS project knowledge base.
-
-Note: Bruce requested Issue #14 for this work, but GitHub assigned the newly created issue as #16 because #14 already exists.
+Issue #17: add a one-command offline test runner.
 
 Scope:
 
-- Add `PROJECT_BIBLE.md`, `PROJECT_STATE.md`, `BACKLOG.md`, and `AI_HANDOFF.md`.
-- Expand `DECISION_LOG.md` with rationale.
-- Bring `ROADMAP.md` up to date.
-- Update `README.md` only where useful.
-- Do not add product features in this issue.
+- Add a small standard-library test runner for checked-in offline tests.
+- Add a shell shortcut if appropriate.
+- Keep offline tests independent of live Bitunix credentials, Telegram credentials, `.env`, and runtime databases.
+- Resolve the fresh-environment `requests` dependency problem in the test layer.
+- Update `README.md` and Project Brain docs where useful.
+- Do not change product accounting behavior.
 
 ## Completed Milestones
 
@@ -65,9 +64,9 @@ Scope:
 
 ## Next Three Priorities
 
-1. Add a one-command local test runner or CI workflow for the checked-in offline tests.
-2. Run live `borun` and `botrun` validation with Bruce's credentialed environment.
-3. Resolve and validate Bitunix account activity access for withdrawals, deposits, transfers, bonuses, rebates, and adjustments.
+1. Finish Issue #17 and audit the one-command offline test runner.
+2. Add a basic GitHub Actions CI workflow for offline tests if Issue #17 does not include CI.
+3. Improve startup diagnostics for missing `.env`, missing `.venv`, missing dependencies, and missing Telegram settings.
 
 ## Deferred Items
 
@@ -85,7 +84,7 @@ Scope:
 - Are trading fees represented as separate Tax records, embedded `feeAmount` fields, or both?
 - Which source should become authoritative for deposits, withdrawals, transfers, bonuses, rebates, and adjustments?
 - How should starting balance be anchored once a complete account-flow source is proven?
-- Should the next testing milestone be a local runner, CI, or both?
+- Should CI be added as part of Issue #17 or as the next small issue?
 - Do any private or undocumented Bitunix account-flow endpoints exist beyond the official Futures docs, Spot Tax docs, and GitHub demo repo?
 
 ## Known Bugs / Technical Debt
@@ -93,6 +92,6 @@ Scope:
 - Live Bitunix validation still depends on Bruce's credentialed environment.
 - Deposits, withdrawals, transfers, adjustments, bonuses, and rebates are not yet part of the authoritative ledger.
 - The accounting engine is ledger-derived and cannot produce externally verified starting balances until account-flow records are promoted.
-- Tests are checked in, but there is not yet a one-command test runner or CI workflow.
+- CI is not yet wired up for offline tests.
 - Runtime environment setup is still manual.
 - History Positions are authoritative for realized trading activity only until a richer ledger source is proven.
