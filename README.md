@@ -53,6 +53,17 @@ TELEGRAM_CHAT_ID=your_chat_id
 
 The one-shot `botrun` command sends Today, Yesterday, 7 Days, and 30 Days P&L numbers. Withdrawals are shown as unavailable until Bitunix account activity access is resolved.
 
+## Project Knowledge
+
+Start here when resuming BruceOS development:
+
+- `PROJECT_STATE.md`
+- `PROJECT_BIBLE.md`
+- `ROADMAP.md`
+- `DECISION_LOG.md`
+- `BACKLOG.md`
+- `AI_HANDOFF.md`
+
 ## Tests
 
 Run the checked-in offline tests from the repository root:
