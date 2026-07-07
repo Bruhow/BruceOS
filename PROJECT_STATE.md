@@ -4,15 +4,15 @@ Snapshot date: 2026-07-07
 
 ## Current Milestone
 
-Startup diagnostics.
+Installation and first-run setup.
 
 ## Current Issue
 
-GitHub Issue #19: Improve startup diagnostics.
+GitHub Issue #20: Improve installation and first-run setup.
 
 ## Latest Production Commit
 
-`ef152d9` - Add offline test CI workflow.
+`15f3172` - Improve startup diagnostics.
 
 ## Waiting On Bruce
 
@@ -23,7 +23,7 @@ GitHub Issue #19: Improve startup diagnostics.
 
 ## Waiting On Codex
 
-- Finish Issue #19 and comment with files changed, checks run, commit SHA, limitations, and next recommendation.
+- Finish Issue #20 and comment with files changed, checks run, commit SHA, limitations, and next recommendation.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
 
@@ -32,11 +32,10 @@ GitHub Issue #19: Improve startup diagnostics.
 - Bitunix account activity access has returned `OPEN_API_KEY_NO_AUTHORITY` in prior diagnostics.
 - Deposits, withdrawals, transfers, bonuses, rebates, and adjustments are not yet authoritative.
 - Starting balance cannot be externally verified until account-flow records are trusted.
-- Runtime environment setup is still manual.
 
 ## Next Planned Issue
 
-Improve installation and first-run setup after diagnostics are clearer.
+Run live `borun` and `botrun` validation with Bruce's configured local environment.
 
 ## Current Production Capabilities
 
@@ -49,11 +48,11 @@ Improve installation and first-run setup after diagnostics are clearer.
 - Offline accounting and Telegram formatting tests.
 - One-command offline test runner.
 - Basic GitHub Actions CI workflow for offline tests.
-- Startup diagnostics pending Issue #19 completion.
+- Startup diagnostics.
+- First-run setup helper pending Issue #20 completion.
 
 ## Current Technical Debt
 
-- Runtime environment setup is still manual.
-- Installation and first-run setup are still manual.
+- Installation and first-run setup are still manual until Issue #20 is validated.
 - Withdrawals remain unavailable in Telegram reports.
 - Tax/account activity import remains diagnostic.
