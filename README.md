@@ -34,6 +34,12 @@ Run the Bitunix agent:
 borun
 ```
 
+Run read-only Bitunix account history diagnostics:
+
+```bash
+bohistory
+```
+
 Send the concise Telegram P&L report once:
 
 ```bash
@@ -46,7 +52,7 @@ Run offline tests:
 botest
 ```
 
-The Bitunix agent stores trade history in `runtime/data/bitunix.db`.
+The Bitunix agent stores trade history in `runtime/data/bitunix.db`. The `bohistory` command probes documented read-only Spot account-history and Tax Filing sources for evidence only; it does not change accounting totals or submit account actions.
 
 ## Telegram P&L Report
 
@@ -89,6 +95,7 @@ For troubleshooting, the current offline tests can still be run directly:
 ```bash
 python3 agents/bitunix/test_accounting_core.py
 python3 agents/bitunix/test_telegram_report.py
+python3 agents/bitunix/test_account_history_diagnostics.py
 ```
 
 GitHub Actions also runs the offline test suite on pushes to `main` and pull requests targeting `main`.

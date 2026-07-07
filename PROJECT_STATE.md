@@ -22,7 +22,7 @@ GitHub Issue #24: Add read-only account history diagnostics.
 
 ## Waiting On Codex
 
-- Implement Issue #24 as a read-only diagnostic command.
+- Finish Issue #24 validation, commit, GitHub issue comment, and push.
 - Use the OpenAPI root, Spot docs, Tax Filing docs, and official Python demo before changing request signing.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
@@ -52,10 +52,11 @@ After Issue #24, use the diagnostic results to decide whether account-flow recor
 - First-run setup helper.
 - Bitunix Futures field map.
 - Account-history diagnostic source guidance.
+- Read-only `bohistory` account-history diagnostic command.
 
 ## Current Technical Debt
 
 - Telegram credentials are not yet configured in Bruce's local environment.
 - Withdrawals remain unavailable in Telegram reports.
 - Tax/account activity import remains diagnostic and blocked by API authority.
-- Read-only account history diagnostic command has not yet been implemented.
+- `bohistory` live output has not yet been reviewed against Bitunix mobile account activity.

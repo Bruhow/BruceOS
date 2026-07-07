@@ -23,7 +23,7 @@ Bitunix API
   -> Reporting Interfaces
 ```
 
-History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. The next step is a read-only account-history diagnostic command using official Bitunix OpenAPI, Spot, Tax Filing, and Demo/Python sources. Implementation details are captured in `ACCOUNT_HISTORY_DIAGNOSTIC_SPEC.md`.
+History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. Issue #24 adds `bohistory`, a read-only account-history diagnostic command using official Bitunix OpenAPI, Spot, Tax Filing, and Demo/Python sources. Implementation details are captured in `ACCOUNT_HISTORY_DIAGNOSTIC_SPEC.md`.
 
 ## Active Issue
 
@@ -31,7 +31,7 @@ Issue #24: add read-only account history diagnostics.
 
 Scope:
 
-- Add a standalone read-only diagnostic command.
+- Add a standalone read-only diagnostic command named `bohistory`.
 - Follow `ACCOUNT_HISTORY_DIAGNOSTIC_SPEC.md`.
 - Use official OpenAPI root, Spot docs, Tax Filing docs, and official Demo/Python before altering signing behavior.
 - Log response status, response code/message, record counts, and field names.
@@ -70,10 +70,11 @@ Scope:
 - Bitunix Futures field map for Issue #22.
 - Account-history diagnostic source guidance.
 - Account-history diagnostic implementation spec.
+- Read-only `bohistory` account-history diagnostics for Spot account balance, Spot user info, Spot withdrawal/internal-transfer history, Spot deposit/internal-transfer history, and Spot Tax Filing export.
 
 ## Next Three Priorities
 
-1. Implement and validate Issue #24.
+1. Run `bohistory` live and compare sanitized output against Bitunix mobile account activity for a known Central day.
 2. Decide from diagnostic output whether account-flow records need more mapping or can be promoted in a separate tested issue.
 3. Add Telegram credential setup and one-shot send validation.
 
@@ -89,7 +90,7 @@ Scope:
 
 ## Open Questions
 
-- Which documented read-only account-history source best covers deposits, withdrawals, transfers, bonuses, rebates, and adjustments?
+- Which documented read-only account-history source best covers deposits, withdrawals, transfers, bonuses, rebates, and adjustments after the first `bohistory` live run?
 - Which source should become authoritative for account-flow records after diagnostics are validated?
 - How should starting balance be externally anchored once a complete account-flow source is proven?
 - Should BruceOS store live account snapshots for operational visibility while keeping them out of historical ledger math?
@@ -100,4 +101,4 @@ Scope:
 - Deposits, withdrawals, transfers, adjustments, bonuses, and rebates are not yet part of the authoritative ledger.
 - The accounting engine is ledger-derived and cannot produce externally verified starting balances until account-flow records are promoted.
 - Tax/account activity import remains diagnostic and blocked by API authority.
-- Read-only account history diagnostic command has not yet been implemented.
+- `bohistory` live output has not yet been reviewed against Bitunix mobile account activity.
