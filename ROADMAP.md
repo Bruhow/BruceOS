@@ -23,7 +23,7 @@ Bitunix API
   -> Reporting Interfaces
 ```
 
-History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. The next step is a read-only account-history diagnostic command using official Bitunix OpenAPI, Spot, Tax Filing, and Demo/Python sources.
+History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. The next step is a read-only account-history diagnostic command using official Bitunix OpenAPI, Spot, Tax Filing, and Demo/Python sources. Implementation details are captured in `ACCOUNT_HISTORY_DIAGNOSTIC_SPEC.md`.
 
 ## Active Issue
 
@@ -32,6 +32,7 @@ Issue #24: add read-only account history diagnostics.
 Scope:
 
 - Add a standalone read-only diagnostic command.
+- Follow `ACCOUNT_HISTORY_DIAGNOSTIC_SPEC.md`.
 - Use official OpenAPI root, Spot docs, Tax Filing docs, and official Demo/Python before altering signing behavior.
 - Log response status, response code/message, record counts, and field names.
 - Do not log secrets.
@@ -68,6 +69,7 @@ Scope:
 - Live Bitunix validation for Issue #21.
 - Bitunix Futures field map for Issue #22.
 - Account-history diagnostic source guidance.
+- Account-history diagnostic implementation spec.
 
 ## Next Three Priorities
 
