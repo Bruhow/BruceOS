@@ -27,15 +27,13 @@ History Positions remain the authoritative trading source. Trade fills remain di
 
 ## Active Issue
 
-Issue #18: add basic GitHub Actions CI for offline tests.
+Issue #19: improve startup diagnostics.
 
 Scope:
 
-- Add a minimal workflow under `.github/workflows/`.
-- Run `python3 scripts/run_tests.py` on pushes to `main` and pull requests targeting `main`.
-- Use no secrets and make no live Bitunix or Telegram calls.
-- Keep the workflow simple and single-purpose.
-- Update Project Brain docs where useful.
+- Add lightweight setup checks for local command wrappers.
+- Make `borun` and `botrun` fail with clearer messages when setup is incomplete.
+- Make `bostatus` more useful for checking local environment readiness.
 - Do not change product accounting behavior.
 
 ## Completed Milestones
@@ -62,12 +60,13 @@ Scope:
 - Offline accounting-core tests for Issue #14.
 - Project brain documentation for Issue #16.
 - One-command offline test runner for Issue #17.
+- Basic GitHub Actions CI workflow for Issue #18.
 
 ## Next Three Priorities
 
-1. Finish Issue #18 and audit the offline-test CI workflow.
-2. Improve startup diagnostics for missing `.env`, missing `.venv`, missing dependencies, and missing Telegram settings.
-3. Run live `borun` and `botrun` validation with Bruce's credentialed environment.
+1. Finish Issue #19 and audit startup diagnostics.
+2. Improve installation and first-run setup.
+3. Run live `borun` and `botrun` validation with Bruce's configured environment.
 
 ## Deferred Items
 
@@ -89,9 +88,9 @@ Scope:
 
 ## Known Bugs / Technical Debt
 
-- Live Bitunix validation still depends on Bruce's credentialed environment.
+- Live Bitunix validation still depends on Bruce's configured environment.
 - Deposits, withdrawals, transfers, adjustments, bonuses, and rebates are not yet part of the authoritative ledger.
 - The accounting engine is ledger-derived and cannot produce externally verified starting balances until account-flow records are promoted.
 - Runtime environment setup is still manual.
-- Startup diagnostics are still minimal.
+- Installation and first-run setup are still manual.
 - History Positions are authoritative for realized trading activity only until a richer ledger source is proven.
