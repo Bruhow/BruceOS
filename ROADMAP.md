@@ -27,13 +27,15 @@ History Positions remain the authoritative trading source. Trade fills remain di
 
 ## Active Issue
 
-Issue #19: improve startup diagnostics.
+Issue #20: improve installation and first-run setup.
 
 Scope:
 
-- Add lightweight setup checks for local command wrappers.
-- Make `borun` and `botrun` fail with clearer messages when setup is incomplete.
-- Make `bostatus` more useful for checking local environment readiness.
+- Add a small Linux-oriented setup helper.
+- Create or verify the Bitunix virtual environment.
+- Install minimal live-runtime dependencies.
+- Preserve existing `.env` files and provide a safe non-secret template when missing.
+- Add a command shortcut for setup.
 - Do not change product accounting behavior.
 
 ## Completed Milestones
@@ -61,12 +63,13 @@ Scope:
 - Project brain documentation for Issue #16.
 - One-command offline test runner for Issue #17.
 - Basic GitHub Actions CI workflow for Issue #18.
+- Startup diagnostics for Issue #19.
 
 ## Next Three Priorities
 
-1. Finish Issue #19 and audit startup diagnostics.
-2. Improve installation and first-run setup.
-3. Run live `borun` and `botrun` validation with Bruce's configured environment.
+1. Finish Issue #20 and audit first-run setup.
+2. Run live `borun` and `botrun` validation with Bruce's configured environment.
+3. Validate Bitunix account activity records for deposits, withdrawals, transfers, bonuses, rebates, and adjustments.
 
 ## Deferred Items
 
@@ -91,6 +94,5 @@ Scope:
 - Live Bitunix validation still depends on Bruce's configured environment.
 - Deposits, withdrawals, transfers, adjustments, bonuses, and rebates are not yet part of the authoritative ledger.
 - The accounting engine is ledger-derived and cannot produce externally verified starting balances until account-flow records are promoted.
-- Runtime environment setup is still manual.
-- Installation and first-run setup are still manual.
+- Installation and first-run setup need local validation after Issue #20.
 - History Positions are authoritative for realized trading activity only until a richer ledger source is proven.
