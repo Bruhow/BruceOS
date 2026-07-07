@@ -23,19 +23,17 @@ Bitunix API
   -> Reporting Interfaces
 ```
 
-History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Tax/account activity records are stored and inspected as a possible richer account-flow source, but they are not authoritative yet. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`.
+History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are stored and inspected as a possible richer account-flow source, but they are not authoritative and the live key currently lacks authority for the Tax Filing endpoint. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`.
 
 ## Active Issue
 
-Issue #20: improve installation and first-run setup.
+Issue #22: map Bitunix Futures fields from official docs.
 
 Scope:
 
-- Add a small Linux-oriented setup helper.
-- Create or verify the Bitunix virtual environment.
-- Install minimal live-runtime dependencies.
-- Preserve existing `.env` files and provide a safe non-secret template when missing.
-- Add a command shortcut for setup.
+- Document official Futures endpoint and field coverage.
+- Classify fields as authoritative, diagnostic, live state, action endpoint, or unavailable.
+- Confirm whether current BruceOS accounting assumptions should change.
 - Do not change product accounting behavior.
 
 ## Completed Milestones
@@ -64,12 +62,14 @@ Scope:
 - One-command offline test runner for Issue #17.
 - Basic GitHub Actions CI workflow for Issue #18.
 - Startup diagnostics for Issue #19.
+- First-run setup helper for Issue #20.
+- Live Bitunix validation for Issue #21.
 
 ## Next Three Priorities
 
-1. Finish Issue #20 and audit first-run setup.
-2. Run live `borun` and `botrun` validation with Bruce's configured environment.
-3. Validate Bitunix account activity records for deposits, withdrawals, transfers, bonuses, rebates, and adjustments.
+1. Finish Issue #22 and audit the Bitunix Futures field map.
+2. Investigate the Bitunix Tax/account activity permission path.
+3. Add optional live account snapshot storage from the Futures Single Account endpoint.
 
 ## Deferred Items
 
@@ -83,16 +83,15 @@ Scope:
 
 ## Open Questions
 
-- Does the Bitunix Tax endpoint include every futures account-flow category Bruce needs?
-- Are trading fees represented as separate Tax records, embedded `feeAmount` fields, or both?
-- Which source should become authoritative for deposits, withdrawals, transfers, bonuses, rebates, and adjustments?
-- How should starting balance be anchored once a complete account-flow source is proven?
-- Do any private or undocumented Bitunix account-flow endpoints exist beyond the official Futures docs, Spot Tax docs, and GitHub demo repo?
+- Can the Bitunix Tax Filing endpoint be enabled for Bruce's current key, a separate Spot key, or a different API permission setting?
+- Which source should become authoritative for deposits, withdrawals, transfers, bonuses, rebates, and adjustments if Tax remains unavailable?
+- How should starting balance be externally anchored once a complete account-flow source is proven?
+- Should BruceOS store live account snapshots for operational visibility while keeping them out of historical ledger math?
 
 ## Known Bugs / Technical Debt
 
-- Live Bitunix validation still depends on Bruce's configured environment.
+- Telegram credentials are not yet configured in Bruce's local environment.
 - Deposits, withdrawals, transfers, adjustments, bonuses, and rebates are not yet part of the authoritative ledger.
 - The accounting engine is ledger-derived and cannot produce externally verified starting balances until account-flow records are promoted.
-- Installation and first-run setup need local validation after Issue #20.
-- History Positions are authoritative for realized trading activity only until a richer ledger source is proven.
+- Tax/account activity import remains diagnostic and blocked by API authority.
+- Optional live account snapshot storage has not been added.
