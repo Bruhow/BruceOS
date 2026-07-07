@@ -75,7 +75,7 @@ Start here when resuming BruceOS development:
 Run all checked-in offline tests from the repository root:
 
 ```bash
-python scripts/run_tests.py
+python3 scripts/run_tests.py
 ```
 
 After loading the shell command shortcuts, the same runner is available as:
@@ -87,6 +87,6 @@ botest
 For troubleshooting, the current offline tests can still be run directly:
 
 ```bash
-python agents/bitunix/test_accounting_core.py
-python agents/bitunix/test_telegram_report.py
+python3 agents/bitunix/test_accounting_core.py
+python3 agents/bitunix/test_telegram_report.py
 ```
