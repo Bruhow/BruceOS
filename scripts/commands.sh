@@ -1,6 +1,7 @@
 # BruceOS command shortcuts
 
 alias bos='bash $HOME/BruceOS/scripts/update.sh'
+alias bosetup='bash $HOME/BruceOS/scripts/setup.sh'
 alias borun='bash $HOME/BruceOS/scripts/run.sh'
 alias botrun='bash $HOME/BruceOS/scripts/botrun.sh'
 alias botest='python3 $HOME/BruceOS/scripts/run_tests.py'
