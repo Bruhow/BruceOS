@@ -67,6 +67,22 @@ Each issue should have:
 - Do not turn diagnostics into authoritative ledger entries without evidence and tests.
 - Keep docs updated when priorities or decisions change.
 
+## Current Source Priority For Account-History Diagnostics
+
+For the next read-only account-history diagnostic work, use this source order:
+
+1. Bitunix OpenAPI docs root.
+2. Bitunix Spot documentation.
+3. Bitunix Spot User/account-history documentation.
+4. Bitunix Tax Filing documentation.
+5. BitunixOfficial open-api Demo folder, especially Demo/Python.
+
+The OpenAPI root describes the docs as the comprehensive integration guide and organizes the API into Futures, Spot, and GitHub Demo. It also distinguishes public interfaces, which do not require authentication, from private account/order management interfaces, which require signed API-key authentication.
+
+The official Demo/Python folder is a Python example project for HTTP and WebSocket interfaces. It includes signing-related code and configuration guidance for API key, secret key, and API address. Before changing BruceOS request signing or body serialization, compare BruceOS against the official Python demo.
+
+Read-only account-history diagnostics must remain diagnostic only. They must not submit account actions, place orders, print secrets, or alter authoritative accounting behavior.
+
 ## Current Mental Model
 
 BruceOS is building trust in this order:
