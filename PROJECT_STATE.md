@@ -4,37 +4,38 @@ Snapshot date: 2026-07-07
 
 ## Current Milestone
 
-Bitunix Futures field mapping.
+Read-only account history diagnostics.
 
 ## Current Issue
 
-GitHub Issue #22: Map Bitunix Futures fields from official docs.
+GitHub Issue #24: Add read-only account history diagnostics.
 
 ## Latest Production Commit
 
-`61dddf8` - Document Bitunix Futures field mapping.
+`fdaa957` - Add account history diagnostic source guidance.
 
 ## Waiting On Bruce
 
 - Add Telegram setup when ready.
+- Run the next diagnostic command locally after it is implemented.
 - Provide observed Bitunix mobile account activity for a known America/Chicago day if future account-flow validation requires comparison.
-- Decide whether to contact Bitunix support about Tax/account activity endpoint permissions.
 
 ## Waiting On Codex
 
-- Audit and close Issue #22.
+- Implement Issue #24 as a read-only diagnostic command.
+- Use the OpenAPI root, Spot docs, Tax Filing docs, and official Python demo before changing request signing.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
 
 ## Known Blockers
 
-- Bitunix account activity access has returned `OPEN_API_KEY_NO_AUTHORITY` in live diagnostics.
-- Documented Futures endpoints reviewed so far do not expose historical deposits, withdrawals, transfers, rebates, bonuses, or adjustments.
+- Bitunix Tax Filing currently returns `OPEN_API_KEY_NO_AUTHORITY` in live diagnostics.
+- Historical account-flow records are not yet promoted into the authoritative ledger.
 - Starting balance cannot be externally verified until account-flow records are trusted.
 
 ## Next Planned Issue
 
-Investigate Bitunix Tax/account activity permission path or add optional live account snapshot storage.
+After Issue #24, use the diagnostic results to decide whether account-flow records can remain diagnostic, need additional mapping, or can be promoted in a separate tested issue.
 
 ## Current Production Capabilities
 
@@ -50,10 +51,11 @@ Investigate Bitunix Tax/account activity permission path or add optional live ac
 - Startup diagnostics.
 - First-run setup helper.
 - Bitunix Futures field map.
+- Account-history diagnostic source guidance.
 
 ## Current Technical Debt
 
 - Telegram credentials are not yet configured in Bruce's local environment.
 - Withdrawals remain unavailable in Telegram reports.
 - Tax/account activity import remains diagnostic and blocked by API authority.
-- Optional live account snapshot storage has not been added.
+- Read-only account history diagnostic command has not yet been implemented.
