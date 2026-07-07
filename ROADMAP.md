@@ -67,7 +67,7 @@ Scope:
 
 ## Next Three Priorities
 
-1. Finish Issue #22 and audit the Bitunix Futures field map.
+1. Audit and close Issue #22.
 2. Investigate the Bitunix Tax/account activity permission path.
 3. Add optional live account snapshot storage from the Futures Single Account endpoint.
 
