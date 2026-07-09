@@ -1,6 +1,6 @@
 # BruceOS Project State
 
-Snapshot date: 2026-07-07
+Snapshot date: 2026-07-08
 
 ## Current Milestone
 
@@ -8,22 +8,22 @@ Read-only account history diagnostics.
 
 ## Current Issue
 
-GitHub Issue #24: Add read-only account history diagnostics.
+GitHub Issue #25: Add multi-day account history diagnostics.
 
 ## Latest Production Commit
 
-`fdaa957` - Add account history diagnostic source guidance.
+`8f42b52` - Add read-only account history diagnostics.
 
 ## Waiting On Bruce
 
 - Add Telegram setup when ready.
-- Run the next diagnostic command locally after it is implemented.
+- Run `bohistory` with a multi-day window after Issue #25 is implemented.
 - Provide observed Bitunix mobile account activity for a known America/Chicago day if future account-flow validation requires comparison.
 
 ## Waiting On Codex
 
-- Finish Issue #24 validation, commit, GitHub issue comment, and push.
-- Use the OpenAPI root, Spot docs, Tax Filing docs, and official Python demo before changing request signing.
+- Implement Issue #25 as a multi-day extension of `bohistory`.
+- Keep account-history diagnostics read-only and evidence-only.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
 
@@ -35,7 +35,7 @@ GitHub Issue #24: Add read-only account history diagnostics.
 
 ## Next Planned Issue
 
-After Issue #24, use the diagnostic results to decide whether account-flow records can remain diagnostic, need additional mapping, or can be promoted in a separate tested issue.
+After Issue #25, use multi-day diagnostic results to decide whether Spot account-history records need additional mapping, diagnostic storage, or a later tested promotion path.
 
 ## Current Production Capabilities
 

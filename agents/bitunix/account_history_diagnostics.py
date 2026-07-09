@@ -3,7 +3,7 @@ import os
 import sys
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -115,6 +115,29 @@ def report_date_from_env() -> date:
         return today_local()
 
 
+def date_from_env(name: str) -> date | None:
+    value = os.getenv(name, "").strip()
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        log(f"WARNING: Invalid {name}={value!r}; ignoring this date.")
+        return None
+
+
+def lookback_days_from_env() -> int:
+    value = os.getenv("BITUNIX_ACCOUNT_HISTORY_LOOKBACK_DAYS", "").strip()
+    if not value:
+        return 1
+    try:
+        days = int(value)
+    except ValueError:
+        log(f"WARNING: Invalid BITUNIX_ACCOUNT_HISTORY_LOOKBACK_DAYS={value!r}; using 1.")
+        return 1
+    return max(1, min(days, 31))
+
+
 def iso8601_utc_from_ms(milliseconds: int) -> str:
     return (
         datetime.fromtimestamp(milliseconds / 1000, tz=timezone.utc)
@@ -133,6 +156,33 @@ def build_query_window(report_date: date) -> QueryWindow:
         start_iso_utc=iso8601_utc_from_ms(start_ms),
         end_iso_utc=iso8601_utc_from_ms(end_ms),
     )
+
+
+def build_query_windows(start_date: date, end_date: date) -> list[QueryWindow]:
+    if start_date > end_date:
+        start_date, end_date = end_date, start_date
+
+    days = (end_date - start_date).days + 1
+    if days > 31:
+        start_date = end_date - timedelta(days=30)
+        days = 31
+        log("WARNING: Account history diagnostic range capped at 31 Central days.")
+
+    return [build_query_window(start_date + timedelta(days=offset)) for offset in range(days)]
+
+
+def query_windows_from_env() -> list[QueryWindow]:
+    explicit_start = date_from_env("BITUNIX_ACCOUNT_HISTORY_START_DATE")
+    explicit_end = date_from_env("BITUNIX_ACCOUNT_HISTORY_END_DATE")
+
+    if explicit_start or explicit_end:
+        end_date = explicit_end or explicit_start or report_date_from_env()
+        start_date = explicit_start or end_date
+        return build_query_windows(start_date, end_date)
+
+    end_date = report_date_from_env()
+    start_date = end_date - timedelta(days=lookback_days_from_env() - 1)
+    return build_query_windows(start_date, end_date)
 
 
 def page_limit_from_env() -> int:
@@ -320,8 +370,10 @@ def log_official_sources_reviewed() -> None:
     log("  official Demo/Python signing model: sorted query params plus exact compact JSON body")
 
 
-def log_query_window(window: QueryWindow) -> None:
+def log_query_window(window: QueryWindow, index: int | None = None, total: int | None = None) -> None:
     log("Bounded account-history query window:")
+    if index is not None and total is not None:
+        log(f"  window: {index} of {total}")
     log(f"  Central date: {window.report_date.isoformat()} {DEFAULT_LOCAL_TIMEZONE}")
     log(f"  start_ms: {window.start_ms} local={milliseconds_to_local(window.start_ms)} utc={window.start_iso_utc}")
     log(f"  end_ms: {window.end_ms} local={milliseconds_to_local(window.end_ms)} utc={window.end_iso_utc}")
@@ -392,13 +444,15 @@ def main() -> None:
         log("Expected BITUNIX_API_KEY/BITUNIX_SECRET_KEY or Spot/Tax-specific equivalents.")
         return
 
-    window = build_query_window(report_date_from_env())
-    log_query_window(window)
+    windows = query_windows_from_env()
+    log(f"Account-history diagnostic windows to probe: {len(windows)}")
     log("Raw record dumps are disabled by default; this command logs metadata and counts only.")
 
     client = BitunixClient(account_history_config)
-    for endpoint in diagnostic_endpoints():
-        run_endpoint(client, endpoint, window)
+    for index, window in enumerate(windows, start=1):
+        log_query_window(window, index=index, total=len(windows))
+        for endpoint in diagnostic_endpoints():
+            run_endpoint(client, endpoint, window)
 
     log("Diagnostic status: complete")
     log("Accounting behavior changed: no")

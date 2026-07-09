@@ -40,6 +40,13 @@ Run read-only Bitunix account history diagnostics:
 bohistory
 ```
 
+Probe multiple Central days without changing code:
+
+```bash
+BITUNIX_ACCOUNT_HISTORY_LOOKBACK_DAYS=7 bohistory
+BITUNIX_ACCOUNT_HISTORY_START_DATE=2026-07-01 BITUNIX_ACCOUNT_HISTORY_END_DATE=2026-07-08 bohistory
+```
+
 Send the concise Telegram P&L report once:
 
 ```bash
