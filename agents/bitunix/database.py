@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from account_history_normalizer import NormalizedAccountHistoryRecord
 from core.time_utils import DEFAULT_LOCAL_TIMEZONE, local_day_bounds_ms, timestamp_to_datetimes, today_local
 
 
@@ -289,6 +290,28 @@ def initialize_database(connection: sqlite3.Connection) -> None:
         )
         """
     )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS normalized_account_history_records (
+            source TEXT NOT NULL,
+            source_record_id TEXT NOT NULL,
+            category TEXT NOT NULL,
+            asset TEXT,
+            amount TEXT,
+            timestamp_value TEXT,
+            timestamp_ms INTEGER,
+            utc_time TEXT,
+            local_time TEXT,
+            status TEXT,
+            reference TEXT,
+            query_start_utc TEXT NOT NULL,
+            query_end_utc TEXT NOT NULL,
+            raw_json TEXT NOT NULL,
+            inserted_at_utc TEXT NOT NULL,
+            PRIMARY KEY (source, source_record_id)
+        )
+        """
+    )
     ensure_column(connection, "ledger_transactions", "amount_field", "TEXT")
     connection.commit()
 
@@ -333,6 +356,31 @@ def tax_timestamp_to_datetimes(value: Any) -> tuple[int | None, str, str]:
         return timestamp_to_datetimes(value)
 
     return timestamp_to_datetimes(milliseconds)
+
+
+def normalized_account_history_row(
+    record: NormalizedAccountHistoryRecord,
+    query_start_utc: str,
+    query_end_utc: str,
+) -> dict[str, Any]:
+    timestamp_ms, utc_time, local_time = tax_timestamp_to_datetimes(record.timestamp)
+    return {
+        "source": normalize_value(record.source),
+        "source_record_id": normalize_value(record.source_record_id),
+        "category": normalize_value(record.category),
+        "asset": normalize_value(record.asset),
+        "amount": normalize_value(record.amount),
+        "timestamp_value": normalize_value(record.timestamp),
+        "timestamp_ms": timestamp_ms,
+        "utc_time": utc_time,
+        "local_time": local_time,
+        "status": normalize_value(record.status),
+        "reference": normalize_value(record.reference),
+        "query_start_utc": query_start_utc,
+        "query_end_utc": query_end_utc,
+        "raw_json": json.dumps(record.raw_record, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+        "inserted_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+    }
 
 
 def tax_record_row(record: dict[str, Any], query_start_utc: str, query_end_utc: str) -> dict[str, Any]:
@@ -629,6 +677,138 @@ def insert_tax_records(
         "duplicates": duplicates,
         "total": total,
     }
+
+
+def insert_normalized_account_history_records(
+    records: list[NormalizedAccountHistoryRecord],
+    query_start_utc: str,
+    query_end_utc: str,
+    db_path: Path = DB_PATH,
+) -> dict[str, int]:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        inserted = 0
+        duplicates = 0
+        updated = 0
+
+        for record in records:
+            row = normalized_account_history_row(record, query_start_utc, query_end_utc)
+            existing = connection.execute(
+                """
+                SELECT category, asset, amount, timestamp_value, status, reference, raw_json
+                FROM normalized_account_history_records
+                WHERE source = ?
+                  AND source_record_id = ?
+                """,
+                (row["source"], row["source_record_id"]),
+            ).fetchone()
+            cursor = connection.execute(
+                """
+                INSERT OR IGNORE INTO normalized_account_history_records (
+                    source, source_record_id, category, asset, amount, timestamp_value,
+                    timestamp_ms, utc_time, local_time, status, reference, query_start_utc,
+                    query_end_utc, raw_json, inserted_at_utc
+                )
+                VALUES (
+                    :source, :source_record_id, :category, :asset, :amount, :timestamp_value,
+                    :timestamp_ms, :utc_time, :local_time, :status, :reference, :query_start_utc,
+                    :query_end_utc, :raw_json, :inserted_at_utc
+                )
+                """,
+                row,
+            )
+            if cursor.rowcount == 1:
+                inserted += 1
+                continue
+
+            connection.execute(
+                """
+                UPDATE normalized_account_history_records
+                SET category = :category,
+                    asset = :asset,
+                    amount = :amount,
+                    timestamp_value = :timestamp_value,
+                    timestamp_ms = :timestamp_ms,
+                    utc_time = :utc_time,
+                    local_time = :local_time,
+                    status = :status,
+                    reference = :reference,
+                    query_start_utc = :query_start_utc,
+                    query_end_utc = :query_end_utc,
+                    raw_json = :raw_json
+                WHERE source = :source
+                  AND source_record_id = :source_record_id
+                """,
+                row,
+            )
+            if (
+                existing is not None
+                and existing["category"] == row["category"]
+                and existing["asset"] == row["asset"]
+                and existing["amount"] == row["amount"]
+                and existing["timestamp_value"] == row["timestamp_value"]
+                and existing["status"] == row["status"]
+                and existing["reference"] == row["reference"]
+                and existing["raw_json"] == row["raw_json"]
+            ):
+                duplicates += 1
+            else:
+                updated += 1
+
+        total = connection.execute("SELECT COUNT(*) FROM normalized_account_history_records").fetchone()[0]
+        connection.commit()
+    finally:
+        connection.close()
+
+    return {
+        "api_returned": len(records),
+        "inserted": inserted,
+        "updated": updated,
+        "duplicates": duplicates,
+        "total": total,
+    }
+
+
+def normalized_account_history_category_counts(db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            """
+            SELECT source, category, COUNT(*) AS count
+            FROM normalized_account_history_records
+            GROUP BY source, category
+            ORDER BY source ASC, category ASC
+            """
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return [dict(row) for row in rows]
+
+
+def normalized_account_history_records_for_day(report_date: date, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    start_ms, end_ms = local_day_bounds_ms(report_date)
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            """
+            SELECT
+                source, source_record_id, category, asset, amount, timestamp_value,
+                timestamp_ms, utc_time, local_time, status, reference, query_start_utc,
+                query_end_utc, raw_json
+            FROM normalized_account_history_records
+            WHERE timestamp_ms BETWEEN ? AND ?
+            ORDER BY timestamp_ms ASC, source ASC, category ASC
+            """,
+            (start_ms, end_ms),
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return [dict(row) for row in rows]
 
 
 def ledger_rows_from_position(record: dict[str, Any]) -> list[dict[str, Any]]:

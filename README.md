@@ -53,6 +53,8 @@ Print diagnostic normalized category counts without dumping raw records:
 BITUNIX_ACCOUNT_HISTORY_NORMALIZED_COUNTS=1 bohistory
 ```
 
+`bohistory` stores normalized diagnostic account-history records in `runtime/data/bitunix.db` in a table separate from `ledger_transactions`. This storage is evidence only and does not change reports.
+
 Send the concise Telegram P&L report once:
 
 ```bash

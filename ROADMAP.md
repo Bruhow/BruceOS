@@ -23,17 +23,18 @@ Bitunix API
   -> Reporting Interfaces
 ```
 
-History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. The active work adds diagnostic-only normalization for account-history records so returned records can be classified consistently before any accounting promotion is considered.
+History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. The active work stores normalized account-history diagnostics as evidence in SQLite while keeping them separate from `ledger_transactions`.
 
 ## Active Issue
 
-Next issue: add diagnostic record normalization.
+Issue #26: store diagnostic normalized records.
 
 Scope:
 
-- Add a small diagnostic normalizer for account-history records.
-- Classify records as inbound, outbound, internal movement, fee, bonus, rebate, adjustment, or unknown.
-- Let `bohistory` optionally print normalized category counts without raw dumps.
+- Store normalized account-history diagnostic records in SQLite.
+- Deduplicate by source and source record id.
+- Preserve raw evidence for later audit.
+- Keep storage separate from `ledger_transactions`.
 - Do not log secrets.
 - Do not perform account actions or place orders.
 - Do not change product accounting behavior.
@@ -71,6 +72,7 @@ Scope:
 - Account-history diagnostic implementation spec.
 - Read-only `bohistory` account-history diagnostics for Spot account balance, Spot user info, Spot withdrawal/internal-transfer history, Spot deposit/internal-transfer history, and Spot Tax Filing export.
 - Multi-day `bohistory` lookback and explicit Central date range diagnostics.
+- Diagnostic account-history normalization and optional normalized count output.
 
 ## Next Three Priorities
 

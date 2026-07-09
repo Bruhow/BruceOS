@@ -16,6 +16,7 @@ from bitunix_client import SIGNING_MODE, BitunixClient
 from config import BitunixConfig, load_config, load_tax_config
 from core.logging import log
 from core.time_utils import DEFAULT_LOCAL_TIMEZONE, local_day_bounds_ms, milliseconds_to_local, today_local
+from database import insert_normalized_account_history_records
 
 
 SPOT_ACCOUNT_PATH = "/api/spot/v1/user/account"
@@ -432,8 +433,20 @@ def run_endpoint(client: BitunixClient, endpoint: DiagnosticEndpoint, window: Qu
     else:
         log("  simple type/status counts: none")
 
+    normalized_records = normalize_account_history_records(endpoint.name, records)
+    storage_summary = insert_normalized_account_history_records(
+        normalized_records,
+        window.start_iso_utc,
+        window.end_iso_utc,
+    )
+    log("  normalized diagnostic storage:")
+    log(f"    records normalized: {storage_summary['api_returned']}")
+    log(f"    new records inserted: {storage_summary['inserted']}")
+    log(f"    existing records updated: {storage_summary['updated']}")
+    log(f"    duplicates skipped: {storage_summary['duplicates']}")
+    log(f"    total normalized records in database: {storage_summary['total']}")
+
     if normalized_counts_enabled():
-        normalized_records = normalize_account_history_records(endpoint.name, records)
         category_counts = Counter(record.category for record in normalized_records)
         asset_counts = Counter(str(record.asset) for record in normalized_records if record.asset not in (None, "", "-"))
         log("  normalized diagnostic category counts:")

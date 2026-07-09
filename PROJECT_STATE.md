@@ -1,28 +1,28 @@
 # BruceOS Project State
 
-Snapshot date: 2026-07-08
+Snapshot date: 2026-07-09
 
 ## Current Milestone
 
-Diagnostic account-history classification.
+Diagnostic account-history evidence storage.
 
 ## Current Issue
 
-Next issue: Add diagnostic record normalization.
+GitHub Issue #26: Store diagnostic normalized records.
 
 ## Latest Production Commit
 
-`28ae0bd` - Add multi-day account history diagnostics.
+`7a2bea6` - Add diagnostic record normalization.
 
 ## Waiting On Bruce
 
 - Add Telegram setup when ready.
-- Run `bohistory` with normalized counts after the diagnostic normalizer is implemented.
+- Run `bohistory` after diagnostic normalized record storage is implemented.
 - Provide observed Bitunix mobile account activity for a known America/Chicago day if future account-flow validation requires comparison.
 
 ## Waiting On Codex
 
-- Implement a diagnostic-only account-history record normalizer.
+- Implement diagnostic-only storage for normalized account-history records.
 - Keep account-history diagnostics read-only and evidence-only.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
@@ -35,7 +35,7 @@ Next issue: Add diagnostic record normalization.
 
 ## Next Planned Issue
 
-After Issue #25, use multi-day diagnostic results to decide whether Spot account-history records need additional mapping, diagnostic storage, or a later tested promotion path.
+After Issue #26, use stored normalized diagnostics to decide whether more field mapping is needed before any later audited promotion path.
 
 ## Current Production Capabilities
 
@@ -53,6 +53,7 @@ After Issue #25, use multi-day diagnostic results to decide whether Spot account
 - Bitunix Futures field map.
 - Account-history diagnostic source guidance.
 - Read-only `bohistory` account-history diagnostic command.
+- Diagnostic account-history normalization.
 
 ## Current Technical Debt
 
