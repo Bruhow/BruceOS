@@ -4,25 +4,25 @@ Snapshot date: 2026-07-08
 
 ## Current Milestone
 
-Read-only account history diagnostics.
+Diagnostic account-history classification.
 
 ## Current Issue
 
-GitHub Issue #25: Add multi-day account history diagnostics.
+Next issue: Add diagnostic record normalization.
 
 ## Latest Production Commit
 
-`8f42b52` - Add read-only account history diagnostics.
+`28ae0bd` - Add multi-day account history diagnostics.
 
 ## Waiting On Bruce
 
 - Add Telegram setup when ready.
-- Run `bohistory` with a multi-day window after Issue #25 is implemented.
+- Run `bohistory` with normalized counts after the diagnostic normalizer is implemented.
 - Provide observed Bitunix mobile account activity for a known America/Chicago day if future account-flow validation requires comparison.
 
 ## Waiting On Codex
 
-- Implement Issue #25 as a multi-day extension of `bohistory`.
+- Implement a diagnostic-only account-history record normalizer.
 - Keep account-history diagnostics read-only and evidence-only.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.

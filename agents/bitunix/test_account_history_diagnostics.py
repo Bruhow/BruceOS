@@ -20,6 +20,7 @@ sys.modules.setdefault(
 from account_history_diagnostics import (
     build_query_windows,
     extract_diagnostic_records,
+    normalized_counts_enabled,
     query_windows_from_env,
     response_data_keys,
     returned_field_names,
@@ -132,6 +133,17 @@ def test_query_windows_explicit_start_end_override_lookback() -> None:
     assert [window.report_date for window in windows] == [date(2026, 7, 3), date(2026, 7, 4)]
 
 
+def test_normalized_counts_env_flag() -> None:
+    previous = os.environ.get("BITUNIX_ACCOUNT_HISTORY_NORMALIZED_COUNTS")
+    try:
+        os.environ.pop("BITUNIX_ACCOUNT_HISTORY_NORMALIZED_COUNTS", None)
+        assert normalized_counts_enabled() is False
+        os.environ["BITUNIX_ACCOUNT_HISTORY_NORMALIZED_COUNTS"] = "1"
+        assert normalized_counts_enabled() is True
+    finally:
+        restore_env("BITUNIX_ACCOUNT_HISTORY_NORMALIZED_COUNTS", previous)
+
+
 def restore_env(name: str, value: str | None) -> None:
     if value is None:
         os.environ.pop(name, None)
@@ -146,4 +158,5 @@ if __name__ == "__main__":
     test_build_query_windows_is_inclusive_and_ordered()
     test_query_windows_from_lookback_env()
     test_query_windows_explicit_start_end_override_lookback()
+    test_normalized_counts_env_flag()
     print("account history diagnostics tests passed")

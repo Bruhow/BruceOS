@@ -17,6 +17,7 @@ OFFLINE_TESTS = (
     Path("agents/bitunix/test_accounting_core.py"),
     Path("agents/bitunix/test_telegram_report.py"),
     Path("agents/bitunix/test_account_history_diagnostics.py"),
+    Path("agents/bitunix/test_account_history_normalizer.py"),
 )
 
 

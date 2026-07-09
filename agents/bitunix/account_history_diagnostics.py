@@ -11,6 +11,7 @@ BRUCEOS_ROOT = Path(__file__).resolve().parents[2]
 if str(BRUCEOS_ROOT) not in sys.path:
     sys.path.insert(0, str(BRUCEOS_ROOT))
 
+from account_history_normalizer import normalize_account_history_records
 from bitunix_client import SIGNING_MODE, BitunixClient
 from config import BitunixConfig, load_config, load_tax_config
 from core.logging import log
@@ -212,6 +213,16 @@ def tax_data_type_codes_from_env() -> list[str]:
     if not value:
         return list(DEFAULT_TAX_DATA_TYPE_CODES)
     return [code.strip() for code in value.split(",") if code.strip()]
+
+
+def normalized_counts_enabled() -> bool:
+    return os.getenv("BITUNIX_ACCOUNT_HISTORY_NORMALIZED_COUNTS", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "y",
+        "on",
+    )
 
 
 def empty_request(_window: QueryWindow) -> dict[str, Any]:
@@ -421,6 +432,23 @@ def run_endpoint(client: BitunixClient, endpoint: DiagnosticEndpoint, window: Qu
     else:
         log("  simple type/status counts: none")
 
+    if normalized_counts_enabled():
+        normalized_records = normalize_account_history_records(endpoint.name, records)
+        category_counts = Counter(record.category for record in normalized_records)
+        asset_counts = Counter(str(record.asset) for record in normalized_records if record.asset not in (None, "", "-"))
+        log("  normalized diagnostic category counts:")
+        if category_counts:
+            for category in sorted(category_counts):
+                log(f"    {category}: {category_counts[category]}")
+        else:
+            log("    none")
+        log("  normalized diagnostic asset counts:")
+        if asset_counts:
+            for asset in sorted(asset_counts):
+                log(f"    {asset}: {asset_counts[asset]}")
+        else:
+            log("    none")
+
 
 def log_skipped_action_endpoints() -> None:
     log("Skipped action endpoints by design:")
@@ -447,6 +475,10 @@ def main() -> None:
     windows = query_windows_from_env()
     log(f"Account-history diagnostic windows to probe: {len(windows)}")
     log("Raw record dumps are disabled by default; this command logs metadata and counts only.")
+    log(
+        "Normalized diagnostic category counts: "
+        + ("enabled" if normalized_counts_enabled() else "disabled; set BITUNIX_ACCOUNT_HISTORY_NORMALIZED_COUNTS=1 to enable")
+    )
 
     client = BitunixClient(account_history_config)
     for index, window in enumerate(windows, start=1):

@@ -23,18 +23,17 @@ Bitunix API
   -> Reporting Interfaces
 ```
 
-History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. Issue #25 extends `bohistory` so Bruce can probe multiple Central days without code changes. Implementation details are captured in `ACCOUNT_HISTORY_DIAGNOSTIC_SPEC.md`.
+History Positions remain the authoritative trading source. Trade fills remain diagnostic only. Futures account and WebSocket balance fields are live state only. Tax/account activity records are diagnostic only and are not authoritative. The endpoint map is documented in `BITUNIX_ACCOUNTING_MODEL.md`; the Futures field map is documented in `BITUNIX_FUTURES_FIELD_MAP.md`. The active work adds diagnostic-only normalization for account-history records so returned records can be classified consistently before any accounting promotion is considered.
 
 ## Active Issue
 
-Issue #25: add multi-day account history diagnostics.
+Next issue: add diagnostic record normalization.
 
 Scope:
 
-- Keep the current single-day `bohistory` behavior by default.
-- Add configurable multi-day lookback support.
-- Optionally support explicit Central start/end date environment variables.
-- Log each Central date window clearly.
+- Add a small diagnostic normalizer for account-history records.
+- Classify records as inbound, outbound, internal movement, fee, bonus, rebate, adjustment, or unknown.
+- Let `bohistory` optionally print normalized category counts without raw dumps.
 - Do not log secrets.
 - Do not perform account actions or place orders.
 - Do not change product accounting behavior.
@@ -71,6 +70,7 @@ Scope:
 - Account-history diagnostic source guidance.
 - Account-history diagnostic implementation spec.
 - Read-only `bohistory` account-history diagnostics for Spot account balance, Spot user info, Spot withdrawal/internal-transfer history, Spot deposit/internal-transfer history, and Spot Tax Filing export.
+- Multi-day `bohistory` lookback and explicit Central date range diagnostics.
 
 ## Next Three Priorities
 
