@@ -788,6 +788,87 @@ def normalized_account_history_category_counts(db_path: Path = DB_PATH) -> list[
     return [dict(row) for row in rows]
 
 
+def normalized_account_history_storage_summary(db_path: Path = DB_PATH) -> dict[str, Any]:
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        total = connection.execute("SELECT COUNT(*) AS count FROM normalized_account_history_records").fetchone()["count"]
+        source_counts = connection.execute(
+            """
+            SELECT source, COUNT(*) AS count
+            FROM normalized_account_history_records
+            GROUP BY source
+            ORDER BY count DESC, source ASC
+            """
+        ).fetchall()
+        category_counts = connection.execute(
+            """
+            SELECT category, COUNT(*) AS count
+            FROM normalized_account_history_records
+            GROUP BY category
+            ORDER BY count DESC, category ASC
+            """
+        ).fetchall()
+        asset_counts = connection.execute(
+            """
+            SELECT asset, COUNT(*) AS count
+            FROM normalized_account_history_records
+            WHERE asset IS NOT NULL
+              AND asset NOT IN ('', '-')
+            GROUP BY asset
+            ORDER BY count DESC, asset ASC
+            """
+        ).fetchall()
+        bounds = connection.execute(
+            """
+            SELECT
+                MIN(timestamp_ms) AS earliest_timestamp_ms,
+                MAX(timestamp_ms) AS latest_timestamp_ms
+            FROM normalized_account_history_records
+            WHERE timestamp_ms IS NOT NULL
+            """
+        ).fetchone()
+    finally:
+        connection.close()
+
+    return {
+        "total": total,
+        "source_counts": [dict(row) for row in source_counts],
+        "category_counts": [dict(row) for row in category_counts],
+        "asset_counts": [dict(row) for row in asset_counts],
+        "earliest_timestamp_ms": bounds["earliest_timestamp_ms"],
+        "latest_timestamp_ms": bounds["latest_timestamp_ms"],
+    }
+
+
+def recent_normalized_account_history_records(
+    limit: int = 10,
+    db_path: Path = DB_PATH,
+) -> list[dict[str, Any]]:
+    safe_limit = max(1, min(int(limit), 100))
+    connection = connect(db_path)
+    try:
+        initialize_database(connection)
+        rows = connection.execute(
+            """
+            SELECT
+                source, source_record_id, category, asset, amount, timestamp_value,
+                timestamp_ms, utc_time, local_time, status, reference, query_start_utc,
+                query_end_utc
+            FROM normalized_account_history_records
+            WHERE category != 'unknown'
+            ORDER BY timestamp_ms IS NULL ASC, timestamp_ms DESC, inserted_at_utc DESC,
+                source ASC, source_record_id ASC
+            LIMIT ?
+            """,
+            (safe_limit,),
+        ).fetchall()
+    finally:
+        connection.close()
+
+    return [dict(row) for row in rows]
+
+
 def normalized_account_history_records_for_day(report_date: date, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
     start_ms, end_ms = local_day_bounds_ms(report_date)
     connection = connect(db_path)

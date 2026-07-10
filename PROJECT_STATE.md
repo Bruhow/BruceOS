@@ -4,25 +4,26 @@ Snapshot date: 2026-07-09
 
 ## Current Milestone
 
-Diagnostic account-history evidence storage.
+Diagnostic account-history evidence reporting.
 
 ## Current Issue
 
-GitHub Issue #26: Store diagnostic normalized records.
+GitHub Issue #27: Add diagnostic storage report command.
 
 ## Latest Production Commit
 
-`7a2bea6` - Add diagnostic record normalization.
+`14947ae` - Store diagnostic normalized records.
 
 ## Waiting On Bruce
 
 - Add Telegram setup when ready.
-- Run `bohistory` after diagnostic normalized record storage is implemented.
+- Run `bohistory` to collect diagnostic account-history evidence.
+- Run `bohistoryreport` to review stored normalized account-history diagnostics.
 - Provide observed Bitunix mobile account activity for a known America/Chicago day if future account-flow validation requires comparison.
 
 ## Waiting On Codex
 
-- Implement diagnostic-only storage for normalized account-history records.
+- Implement a read-only report for normalized account-history diagnostic storage.
 - Keep account-history diagnostics read-only and evidence-only.
 - Keep docs current when priorities change.
 - Continue implementing GitHub issues in small audited steps.
@@ -35,7 +36,7 @@ GitHub Issue #26: Store diagnostic normalized records.
 
 ## Next Planned Issue
 
-After Issue #26, use stored normalized diagnostics to decide whether more field mapping is needed before any later audited promotion path.
+After Issue #27, use stored normalized diagnostics to decide whether more field mapping is needed before any later audited promotion path.
 
 ## Current Production Capabilities
 
@@ -54,6 +55,7 @@ After Issue #26, use stored normalized diagnostics to decide whether more field 
 - Account-history diagnostic source guidance.
 - Read-only `bohistory` account-history diagnostic command.
 - Diagnostic account-history normalization.
+- Diagnostic-only normalized account-history storage.
 
 ## Current Technical Debt
 
@@ -61,3 +63,4 @@ After Issue #26, use stored normalized diagnostics to decide whether more field 
 - Withdrawals remain unavailable in Telegram reports.
 - Tax/account activity import remains diagnostic and blocked by API authority.
 - `bohistory` live output has not yet been reviewed against Bitunix mobile account activity.
+- Stored normalized account-history diagnostics need live review before any promotion path is considered.
